@@ -15,6 +15,37 @@ export function weekStart(date = new Date()) {
   return `${y}-${m}-${dd}`
 }
 
+/*
+  Día del check-in: el DOMINGO, para valorar la semana completa.
+  El lunes queda como día de margen por si se le pasó: lo que envíe el
+  lunes cuenta para la semana que acaba de terminar.
+  (0 = domingo … 6 = sábado)
+*/
+export const CHECKIN_DAY = 0
+export const GRACE_NEXT_DAY = true
+
+export function isCheckinOpen(date = new Date()) {
+  const day = date.getDay()
+  return day === CHECKIN_DAY || (GRACE_NEXT_DAY && day === (CHECKIN_DAY + 1) % 7)
+}
+
+// Semana a la que pertenece un check-in enviado en `date`
+export function checkinWeek(date = new Date()) {
+  if (GRACE_NEXT_DAY && date.getDay() === (CHECKIN_DAY + 1) % 7) {
+    const yesterday = new Date(date)
+    yesterday.setDate(date.getDate() - 1)
+    return weekStart(yesterday)
+  }
+  return weekStart(date)
+}
+
+// Próximo día de check-in (hoy incluido)
+export function nextCheckinDate(date = new Date()) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  while (d.getDay() !== CHECKIN_DAY) d.setDate(d.getDate() + 1)
+  return d
+}
+
 // Las preguntas de 1 a 5. `invert`: aquí 5 es lo malo (estrés, hambre)
 export const CHECKIN_SCALES = [
   { key: 'entreno', label: 'Entrenamientos', question: '¿Cuánto has cumplido los entrenos?', low: 'Nada', high: 'Todos' },
@@ -62,7 +93,10 @@ export async function listMyCheckins(clientId, limit = 6) {
 }
 
 export async function addCheckin(clientId, answers) {
-  const row = { client_id: clientId, semana: weekStart() }
+  if (!isCheckinOpen()) {
+    return { checkin: null, error: { message: 'El check-in se rellena los domingos.' } }
+  }
+  const row = { client_id: clientId, semana: checkinWeek() }
   CHECKIN_SCALES.forEach(({ key }) => {
     row[key] = toNumber(answers[key])
   })

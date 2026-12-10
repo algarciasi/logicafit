@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CHECKIN_SCALES, addCheckin, listMyCheckins, weekStart } from '../../lib/checkins'
+import { CHECKIN_SCALES, addCheckin, checkinWeek, isCheckinOpen, listMyCheckins, nextCheckinDate } from '../../lib/checkins'
 import { addProgressEntry } from '../../lib/notes'
 import { notify } from '../ui/Toast'
 
@@ -107,7 +107,7 @@ function CheckinForm({ clientId, onClose, onSaved }) {
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-orange">
-                Semana del {fmtWeek(weekStart())}
+                Semana del {fmtWeek(checkinWeek())}
               </p>
               <h2 className="mt-1 font-display text-2xl font-extrabold text-navy">Check-in semanal</h2>
             </div>
@@ -194,8 +194,9 @@ function CheckinForm({ clientId, onClose, onSaved }) {
 
 /*
   Tarjeta del check-in en Inicio:
-  - Si no ha enviado el de esta semana: aparece sola, con aviso más fuerte
-    a partir del viernes.
+  - Domingo (y lunes de margen): si falta el de la semana, aparece la
+    tarjeta para rellenarlo. El lunes se marca como "último día".
+  - Resto de días: solo un recordatorio pequeño con la fecha del próximo.
   - Si ya lo envió: confirmación y, cuando respondas, tu mensaje.
 */
 export default function CheckinCard({ client, onSaved }) {
@@ -219,10 +220,13 @@ export default function CheckinCard({ client, onSaved }) {
 
   if (!client?.id || loading) return null
 
-  const thisWeek = checkins.find((c) => c.semana === weekStart())
+  const checkinOpen = isCheckinOpen()
+  const thisWeek = checkins.find((c) => c.semana === checkinWeek())
   const lastReply = checkins.find((c) => c.respuesta)
-  const today = new Date().getDay() // 0 domingo … 5 viernes
-  const urgent = !thisWeek && (today === 0 || today >= 5)
+  const lastDay = checkinOpen && new Date().getDay() !== 0 // lunes de margen
+  const urgent = checkinOpen // domingo y lunes: tarjeta destacada
+  const next = nextCheckinDate()
+  const nextLabel = next.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
 
   const handleSaved = (checkin) => {
     setOpen(false)
@@ -232,7 +236,19 @@ export default function CheckinCard({ client, onSaved }) {
 
   return (
     <>
-      {!thisWeek ? (
+      {!checkinOpen && !thisWeek ? (
+        <div className="flex items-center gap-3 rounded-[1.75rem] bg-white px-5 py-4 shadow-sm ring-1 ring-slate-100">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange/10 text-orange">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 3v3m8-3v3M4 9h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" />
+            </svg>
+          </span>
+          <div>
+            <p className="text-sm font-bold text-navy">Próximo check-in: {nextLabel}</p>
+            <p className="text-xs font-medium text-slate-400">El domingo valoras la semana completa en 1 minuto.</p>
+          </div>
+        </div>
+      ) : !thisWeek ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -247,7 +263,7 @@ export default function CheckinCard({ client, onSaved }) {
             </span>
           )}
           <p className={`text-[10px] font-extrabold uppercase tracking-[0.15em] ${urgent ? 'text-orange' : 'text-slate-400'}`}>
-            Check-in semanal · 1 minuto
+            {lastDay ? 'Último día · check-in de la semana pasada' : 'Check-in semanal · 1 minuto'}
           </p>
           <p className="mt-1 font-display text-xl font-extrabold">¿Qué tal ha ido la semana?</p>
           <p className={`mt-1 text-xs font-semibold ${urgent ? 'text-white/70' : 'text-slate-500'}`}>
