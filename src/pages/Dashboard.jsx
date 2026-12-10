@@ -9,6 +9,7 @@ import ExtrasTab from "../components/dashboard/tabs/ExtrasTab"
 import BottomTabBar from "../components/BottomTabBar"
 import Toast, { useToast } from "../components/ui/Toast"
 import RestTimerDock from "../components/dashboard/RestTimerDock"
+import SubscriptionEnded, { getAccessState } from "../components/dashboard/SubscriptionEnded"
 
 /* Esqueleto de carga: se ve la forma de la pantalla mientras llegan los datos */
 function DashboardSkeleton() {
@@ -41,6 +42,9 @@ export default function Dashboard() {
     window.scrollTo({ top: 0 })
   }
 
+  // Sin suscripción activa: solo se ve el aviso con el botón de WhatsApp
+  const access = getAccessState(client)
+
   const content = {
     inicio: <InicioTab client={client} onNavigate={changeTab} />,
     entreno: <EntrenoTab client={client} />,
@@ -61,6 +65,8 @@ export default function Dashboard() {
 
         {clientLoading ? (
           <DashboardSkeleton />
+        ) : access.blocked ? (
+          <SubscriptionEnded client={client} reason={access.reason} />
         ) : (
           // key={active}: la animación de entrada se repite en cada cambio de pestaña
           <div key={active} className="animate-fade-in-up">
@@ -70,11 +76,13 @@ export default function Dashboard() {
       </div>
 
       {/* BARRA DE NAVEGACIÓN INFERIOR (Estilo App Nativa) */}
-      <BottomTabBar
-        active={active}
-        onChange={changeTab}
-        className="fixed bottom-6 left-1/2 z-40 w-[calc(100%-3rem)] max-w-md -translate-x-1/2 rounded-[2rem] p-2"
-      />
+      {!access.blocked && (
+        <BottomTabBar
+          active={active}
+          onChange={changeTab}
+          className="fixed bottom-6 left-1/2 z-40 w-[calc(100%-3rem)] max-w-md -translate-x-1/2 rounded-[2rem] p-2"
+        />
+      )}
 
       {/* Descanso entre series (encima de la barra de pestañas) */}
       <RestTimerDock offsetClass="bottom-28" />

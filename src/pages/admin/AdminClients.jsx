@@ -23,6 +23,25 @@ const STATUS_STYLES = {
 
 const statusOf = (c) => c.status || 'activo'
 
+const fmtShort = (d) => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+
+// Aviso de las bajas/pausas automáticas (por fecha "Vigente hasta")
+function autoNote(c) {
+  const status = statusOf(c)
+  if (status === 'pausado' && c.pausa_automatica && c.pausado_desde) {
+    const baja = new Date(`${String(c.pausado_desde).slice(0, 10)}T12:00:00`)
+    baja.setDate(baja.getDate() + 15)
+    return { text: `Vencida · baja auto. el ${fmtShort(baja)}`, tone: 'text-amber-700' }
+  }
+  if (status === 'activo' && c.plan_vigente_hasta) {
+    const end = new Date(`${String(c.plan_vigente_hasta).slice(0, 10)}T12:00:00`)
+    const days = Math.ceil((end.getTime() - Date.now()) / 86400000)
+    if (days < 0) return { text: 'Vencida · se pausa esta noche', tone: 'text-red-600' }
+    if (days <= 7) return { text: `Vence en ${days} ${days === 1 ? 'día' : 'días'}`, tone: 'text-amber-700' }
+  }
+  return null
+}
+
 function ClientCard({ c, onStatusChange }) {
   const [updating, setUpdating] = useState(false)
   const status = statusOf(c)
@@ -46,6 +65,9 @@ function ClientCard({ c, onStatusChange }) {
           <span className="block truncate text-xs text-text-secondary">
             {c.email} {c.objetivo_entrenamiento ? `· ${formatObjetivo(c.objetivo_entrenamiento)}` : ''}
           </span>
+          {autoNote(c) && (
+            <span className={`mt-0.5 block truncate text-[11px] font-bold ${autoNote(c).tone}`}>{autoNote(c).text}</span>
+          )}
         </span>
       </Link>
 
