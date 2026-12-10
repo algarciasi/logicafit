@@ -82,8 +82,14 @@ export async function generateHistorySnapshotPdf({ subtitle, nombre, fecha, cont
     y += wrapped.length * 13
   })
 
-  const safeName = nombre.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-  //doc.save(`logica-fit-${safeName || 'historico'}.pdf`)
-  await savePdf(doc, 'logica-fit-mi-rutina-historico.pdf')
+  // Nombre del archivo a partir del nombre guardado (sin tildes ni símbolos).
+  // Antes todos se llamaban "mi-rutina-historico", también los de dieta.
+  const safeName = String(nombre || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+  await savePdf(doc, `logica-fit-${safeName || 'historico'}.pdf`)
 
 }

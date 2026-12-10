@@ -81,7 +81,12 @@ export default function RecipesModal({ open, onClose }) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[94vh] w-full max-w-md flex-col overflow-hidden rounded-t-[2rem] bg-surface shadow-2xl sm:max-h-[90vh] sm:rounded-[2rem]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Recetas"
+        className="flex max-h-[94vh] w-full max-w-md animate-fade-in-up flex-col overflow-hidden rounded-t-[2rem] bg-surface shadow-2xl sm:max-h-[90vh] sm:rounded-[2rem]"
+      >
         {/* Cabecera */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -91,7 +96,10 @@ export default function RecipesModal({ open, onClose }) {
                 onClick={() => setSelectedRecipe(null)}
                 className="mb-1 inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-orange"
               >
-                ← Todas las recetas
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M15 19l-7-7 7-7" />
+                </svg>
+                Todas las recetas
               </button>
             ) : (
               <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-orange">
@@ -115,6 +123,7 @@ export default function RecipesModal({ open, onClose }) {
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
+              aria-hidden="true"
             >
               <path
                 strokeLinecap="round"
@@ -151,8 +160,8 @@ export default function RecipesModal({ open, onClose }) {
 
           {!loading && !error && !selectedRecipe && recipes.length === 0 && (
             <div className="px-6 py-16 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-orange/10 text-2xl">
-                🍳
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-orange/10 text-orange">
+                <ChefIcon className="h-7 w-7" />
               </div>
 
               <h3 className="mt-4 font-display text-xl font-extrabold text-navy">
@@ -191,14 +200,15 @@ export default function RecipesModal({ open, onClose }) {
 
           {/* VISTA CUADRÍCULA */}
           {!loading && !error && !selectedRecipe && recipes.length > 0 && (
-            <div className="grid grid-cols-1 gap-5 p-5 sm:p-6">
+            <div key={activeCategory} className="grid grid-cols-1 gap-5 p-5 sm:p-6">
               {filteredRecipes.length > 0 ? (
-                filteredRecipes.map((recipe) => (
+                filteredRecipes.map((recipe, index) => (
                   <button
                     key={recipe.id}
                     type="button"
                     onClick={() => setSelectedRecipe(recipe)}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                    style={{ animationDelay: `${Math.min(index, 6) * 60}ms`, animationFillMode: "both" }}
+                    className="group flex animate-fade-in-up flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                   >
                     {recipe.imagen_url ? (
                       <div className="aspect-[16/9] w-full shrink-0 overflow-hidden bg-slate-100">
@@ -210,15 +220,21 @@ export default function RecipesModal({ open, onClose }) {
                         />
                       </div>
                     ) : (
-                      <div className="brand-gradient flex aspect-[16/9] w-full shrink-0 items-center justify-center">
-                        <span className="text-4xl">🍽️</span>
+                      <div className="brand-gradient flex aspect-[16/9] w-full shrink-0 items-center justify-center text-navy/40">
+                        <ChefIcon className="h-12 w-12 transition duration-500 group-hover:scale-110" />
                       </div>
                     )}
 
                     <div className="p-4 sm:p-5">
-                      <h3 className="font-display text-lg font-extrabold leading-snug text-navy">
+                      {recipe.categoria && (
+                        <p className="text-[10px] font-extrabold uppercase tracking-widest text-orange">
+                          {recipe.categoria}
+                        </p>
+                      )}
+                      <h3 className="mt-0.5 font-display text-lg font-extrabold leading-snug text-navy">
                         {recipe.titulo}
                       </h3>
+                      <RecipeChips recipe={recipe} />
                     </div>
                   </button>
                 ))
@@ -234,7 +250,7 @@ export default function RecipesModal({ open, onClose }) {
 
           {/* VISTA DETALLE DE LA RECETA */}
           {!loading && !error && selectedRecipe && (
-            <div className="mx-auto max-w-md pb-6">
+            <div key={selectedRecipe.id} className="mx-auto max-w-md animate-fade-in pb-6">
               {recipeImage && (
                 <div className="aspect-[16/9] w-full overflow-hidden bg-slate-100">
                   <img
@@ -253,6 +269,13 @@ export default function RecipesModal({ open, onClose }) {
                     </p>
                   </div>
                 )}
+
+                {selectedRecipe.tiempo_min ? (
+                  <p className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-navy/5 px-3 py-1.5 text-xs font-bold text-navy">
+                    <ClockIcon className="h-3.5 w-3.5" />
+                    {selectedRecipe.tiempo_min} min
+                  </p>
+                ) : null}
 
                 <div className="mt-6 grid grid-cols-3 gap-2">
                   {selectedRecipe.kcal !== null && selectedRecipe.kcal !== undefined && (
@@ -336,5 +359,47 @@ function Metric({ label, value }) {
         {value}
       </p>
     </div>
+  );
+}
+function RecipeChips({ recipe }) {
+  const chips = [];
+  if (recipe.kcal != null) chips.push(`${Math.round(recipe.kcal)} kcal`);
+  if (recipe.proteinas != null) chips.push(`${recipe.proteinas} g prot`);
+  if (recipe.tiempo_min) chips.push(`${recipe.tiempo_min} min`);
+  if (chips.length === 0) return null;
+
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {chips.map((chip) => (
+        <span
+          key={chip}
+          className="rounded-md bg-slate-50 px-2 py-1 text-[10px] font-extrabold text-slate-500 ring-1 ring-slate-100"
+        >
+          {chip}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ChefIcon({ className }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+        d="M6 14a4 4 0 01-.6-7.95A5 5 0 0112 3a5 5 0 016.6 3.05A4 4 0 0118 14v6a1 1 0 01-1 1H7a1 1 0 01-1-1v-6zM6 17h12"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon({ className }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" strokeWidth="2.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 7v5l3 2" />
+    </svg>
   );
 }

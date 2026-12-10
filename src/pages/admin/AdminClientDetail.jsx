@@ -6,6 +6,8 @@ import { listWeightHistory } from "../../lib/notes";
 import { listClientRoutine } from "../../lib/routines";
 import { listRoutineHistory, listDietHistory } from "../../lib/history";
 import WeightChart from "../../components/dashboard/WeightChart";
+import ExerciseLogPanel from "../../components/admin/ExerciseLogPanel";
+import CheckinReviewPanel from "../../components/admin/CheckinReviewPanel";
 import MealFoodPicker from "../../components/admin/MealFoodPicker";
 import DietInstructionEditor from "../../components/admin/DietInstructionEditor";
 import DietEntryEditModal from "../../components/admin/DietEntryEditModal";
@@ -13,13 +15,152 @@ import AdminRoutineEditor from "../../components/admin/AdminRoutineEditor";
 import ClientPlanEditor from "../../components/admin/ClientPlanEditor";
 import RoutineHistoryPanel from "../../components/admin/RoutineHistoryPanel";
 import DietHistoryPanel from "../../components/admin/DietHistoryPanel";
+import ClientAvatar from "../../components/admin/ClientAvatar";
+import ConfirmDeleteButton from "../../components/admin/ConfirmDeleteButton";
+import Toast, { useToast } from "../../components/ui/Toast";
+import Reveal from "../../components/ui/Reveal";
 import { diaLabel } from "../../lib/routines";
 import { generateRoutinePdf, generateDietPdf } from "../../lib/clientPdfs";
+import { formatObjetivo } from "../../lib/formatObjetivo";
 
-import { MEALS, GOAL_LABELS } from "../../lib/macros";
+import { MEALS } from "../../lib/macros";
 
-const FIELD =
-  "w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-navy focus:border-orange focus:outline-none focus:ring-1 focus:ring-orange";
+const SECTIONS = [
+  { id: "progreso", label: "Progreso" },
+  { id: "checkins", label: "Check-ins" },
+  { id: "plan", label: "Plan" },
+  { id: "dieta", label: "Dieta" },
+  { id: "rutina", label: "Rutina" },
+];
+
+const STATUS_STYLES = {
+  activo: { label: "Activo", className: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
+  pausado: { label: "Pausado", className: "bg-amber-50 text-amber-700", dot: "bg-amber-400" },
+  de_baja: { label: "De baja", className: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
+};
+
+/* Teléfono → enlace de WhatsApp (añade 34 si es un número español de 9 cifras) */
+function whatsappUrl(telefono) {
+  const digits = String(telefono || "").replace(/\D/g, "");
+  if (!digits) return null;
+  return `https://wa.me/${digits.length === 9 ? `34${digits}` : digits}`;
+}
+
+/* ---------- Piezas de la página ---------- */
+
+function SectionTitle({ number, title, children }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="flex items-baseline gap-3 font-display text-xl font-extrabold tracking-tight text-navy">
+        <span className="text-sm text-orange">{number}</span>
+        {title}
+      </h2>
+      {children}
+    </div>
+  );
+}
+
+function PdfButton({ onClick, loading, disabled }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || loading}
+      className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-navy ring-1 ring-slate-200 transition-all hover:ring-navy disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:ring-slate-200"
+    >
+      {loading ? (
+        <>
+          <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeOpacity="0.25" strokeWidth="4" />
+            <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+          </svg>
+          Generando...
+        </>
+      ) : (
+        <>
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+          Previsualizar PDF
+        </>
+      )}
+    </button>
+  );
+}
+
+/* Navegación fija entre secciones, resalta la que estás viendo */
+function SectionNav() {
+  const [active, setActive] = useState(SECTIONS[0].id);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const elements = SECTIONS.map((s) => document.getElementById(s.id)).filter(Boolean);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActive(visible[0].target.id);
+      },
+      { rootMargin: "-30% 0px -60% 0px" },
+    );
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  const goTo = (id) => {
+    setActive(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  return (
+    <nav
+      aria-label="Secciones del cliente"
+      className="sticky top-20 z-30 -mx-2 mt-6 rounded-2xl bg-slate-50/85 px-2 py-2 backdrop-blur"
+    >
+      <div className="flex gap-1 overflow-x-auto rounded-full bg-white p-1 ring-1 ring-slate-200 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {SECTIONS.map((s) => {
+          const isActive = s.id === active;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => goTo(s.id)}
+              aria-current={isActive ? "true" : undefined}
+              className={`flex-1 shrink-0 rounded-full px-4 py-2 text-xs font-bold transition-all duration-300 ${
+                isActive ? "bg-navy text-white shadow-sm" : "text-slate-500 hover:text-navy"
+              }`}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="min-h-screen bg-slate-50 px-6 pt-32 pb-20 lg:px-8">
+      <div role="status" className="mx-auto max-w-3xl space-y-4">
+        <span className="sr-only">Cargando…</span>
+        <div className="h-3 w-28 animate-pulse rounded-full bg-slate-200" />
+        <div className="flex items-center gap-4 rounded-3xl bg-white p-6 ring-1 ring-slate-100">
+          <div className="h-16 w-16 animate-pulse rounded-full bg-slate-200" />
+          <div className="flex-1 space-y-2">
+            <div className="h-5 w-1/2 animate-pulse rounded-full bg-slate-200" />
+            <div className="h-3 w-2/3 animate-pulse rounded-full bg-slate-100" />
+          </div>
+        </div>
+        <div className="h-11 animate-pulse rounded-full bg-slate-200/70" />
+        <div className="h-56 animate-pulse rounded-3xl bg-slate-200/60" />
+        <div className="h-40 animate-pulse rounded-3xl bg-slate-200/50" />
+      </div>
+    </div>
+  );
+}
 
 export default function AdminClientDetail() {
   const { id } = useParams();
@@ -32,13 +173,12 @@ export default function AdminClientDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const [saving, setSaving] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [generatingRoutinePdf, setGeneratingRoutinePdf] = useState(false);
   const [editingDietEntry, setEditingDietEntry] = useState(null);
+  const [toast, showToast] = useToast();
 
   const loadAll = async () => {
-    setLoading(true);
     const [
       { client, error: clientError },
       { entries },
@@ -65,6 +205,7 @@ export default function AdminClientDetail() {
   };
 
   useEffect(() => {
+    setLoading(true);
     loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -80,11 +221,9 @@ export default function AdminClientDetail() {
       unidad,
       notas,
     });
-    if (error) {
-      alert("Error al guardar: " + error.message);
-      return;
-    }
-    loadAll();
+    // El aviso y la recarga los hace MealFoodPicker una sola vez al terminar
+    if (error) console.error("Error al guardar alimento:", error);
+    return { error };
   };
 
   const handlePreviewRoutinePDF = async () => {
@@ -92,7 +231,7 @@ export default function AdminClientDetail() {
     try {
       await generateRoutinePdf(client, routineEntries, true);
     } catch (err) {
-      alert("Error al previsualizar la rutina: " + err.message);
+      showToast("Error al previsualizar la rutina: " + err.message, "error");
     } finally {
       setGeneratingRoutinePdf(false);
     }
@@ -101,9 +240,10 @@ export default function AdminClientDetail() {
   const handleDelete = async (entryId) => {
     const { error } = await deleteDietEntry(entryId);
     if (error) {
-      alert("Error al borrar: " + error.message);
+      showToast("Error al borrar: " + error.message, "error");
       return;
     }
+    showToast("Alimento eliminado");
     loadAll();
   };
 
@@ -112,23 +252,19 @@ export default function AdminClientDetail() {
     try {
       await generateDietPdf(client, dietEntries, true);
     } catch (err) {
-      alert("Error al previsualizar PDF: " + err.message);
+      showToast("Error al previsualizar PDF: " + err.message, "error");
     } finally {
       setGeneratingPdf(false);
     }
   };
 
   if (loading) {
-    return (
-      <p className="mx-auto max-w-3xl px-6 pt-32 pb-12 text-sm text-text-secondary">
-        Cargando…
-      </p>
-    );
+    return <DetailSkeleton />;
   }
 
   if (error || !client) {
     return (
-      <div className="min-h-screen bg-slate-50 pt-32 pb-20 px-6 lg:px-8">
+      <div className="min-h-screen bg-slate-50 px-6 pt-32 pb-20 lg:px-8">
         <div className="mx-auto max-w-3xl">
           <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
             No se pudo cargar este cliente{error ? `: ${error.message}` : ""}.
@@ -143,93 +279,146 @@ export default function AdminClientDetail() {
     items: dietEntries.filter((e) => e.momento_dia === meal.id),
   }));
 
-  // Traductor robusto para los slugs de la base de datos
-  const formatObjetivo = (slug) => {
-    if (!slug) return "";
-    
-    if (GOAL_LABELS && GOAL_LABELS[slug]) return GOAL_LABELS[slug];
-    
-    const labels = {
-      "perdida_peso": "Pérdida de peso",
-      "ganancia_muscular": "Ganancia muscular",
-      "recomposicion": "Recomposición corporal",
-      "mantenimiento": "Mantenimiento",
-      "rendimiento": "Rendimiento deportivo"
-    };
-    
-    return labels[slug] || slug.replace(/_/g, ' ');
-  };
+  const status = STATUS_STYLES[client.status || "activo"] || STATUS_STYLES.activo;
+  const whatsapp = whatsappUrl(client.telefono);
 
   return (
-    <div className="min-h-screen bg-slate-50 pt-32 pb-20 px-6 lg:px-8">
+    <div className="min-h-screen bg-slate-50 px-6 pt-32 pb-20 lg:px-8">
       <div className="mx-auto max-w-3xl">
         <Link
           to="/admin/clientes"
-          className="text-xs font-semibold text-text-secondary hover:text-navy"
+          className="group inline-flex items-center gap-1.5 text-xs font-semibold text-text-secondary hover:text-navy"
         >
-          ← Volver a clientes
+          <span aria-hidden="true" className="transition-transform duration-300 group-hover:-translate-x-1">←</span>
+          Volver a clientes
         </Link>
 
-        <h1 className="mt-2 font-display text-2xl font-extrabold text-navy">
-          {client.full_name || client.email}
-        </h1>
-        <p className="text-sm text-text-secondary">
-          {client.email} {client.telefono ? `· ${client.telefono}` : ""}
-        </p>
-        
-        {/* Usamos nuestro traductor robusto */}
-        {client.objetivo_entrenamiento && (
-          <p className="mt-1 text-sm text-text-secondary">
-            Objetivo: {formatObjetivo(client.objetivo_entrenamiento)}
-          </p>
-        )}
+        {/* Ficha del cliente */}
+        <Reveal className="mt-4 rounded-3xl bg-white p-6 ring-1 ring-slate-100 sm:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <ClientAvatar client={client} size="h-16 w-16 text-lg" />
 
-        <div className="mt-8">
-          <WeightChart points={weightHistory} />
-        </div>
-
-        <div className="mt-8">
-          <ClientPlanEditor client={client} onSaved={loadAll} />
-        </div>
-
-        <div className="mt-10">
-          
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-navy">
-              Asignar dieta
-            </h2>
-            <button
-              onClick={handlePreviewPDF}
-              disabled={generatingPdf || dietEntries.length === 0}
-              className="inline-flex items-center gap-2 rounded-full bg-slate-200 px-4 py-2 text-xs font-bold text-navy transition-colors hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {generatingPdf ? (
-                "Generando..."
-              ) : (
-                <>
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                  </svg>
-                  Previsualizar PDF
-                </>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-navy">
+                  {client.full_name || client.email}
+                </h1>
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${status.className}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                  {status.label}
+                </span>
+              </div>
+              <p className="mt-1 truncate text-sm text-text-secondary">
+                {client.email} {client.telefono ? `· ${client.telefono}` : ""}
+              </p>
+              {client.objetivo_entrenamiento && (
+                <p className="mt-2 inline-flex rounded-full bg-orange/10 px-3 py-1 text-xs font-bold text-orange-dark">
+                  Objetivo: {formatObjetivo(client.objetivo_entrenamiento)}
+                </p>
               )}
-            </button>
+            </div>
+
+            <div className="flex gap-2 sm:flex-col">
+              {whatsapp && (
+                <a
+                  href={whatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-xs font-bold text-white transition hover:brightness-95"
+                >
+                  WhatsApp
+                </a>
+              )}
+              {client.email && (
+                <a
+                  href={`mailto:${client.email}`}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-navy ring-1 ring-slate-200 transition hover:ring-navy"
+                >
+                  Email
+                </a>
+              )}
+            </div>
           </div>
+
+          {/* Mini resumen */}
+          <dl className="mt-6 grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100 pt-5 text-center">
+            <div>
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Registros de peso</dt>
+              <dd className="mt-1 font-display text-xl font-extrabold text-navy">{weightHistory.length}</dd>
+            </div>
+            <div>
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Alimentos en dieta</dt>
+              <dd className="mt-1 font-display text-xl font-extrabold text-navy">{dietEntries.length}</dd>
+            </div>
+            <div>
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Ejercicios en rutina</dt>
+              <dd className="mt-1 font-display text-xl font-extrabold text-navy">{routineEntries.length}</dd>
+            </div>
+          </dl>
+        </Reveal>
+
+        <SectionNav />
+
+        {/* 01 · PROGRESO */}
+        <section id="progreso" className="mt-8 scroll-mt-40">
+          <SectionTitle number="01" title="Progreso" />
+          <Reveal className="mt-4">
+            <WeightChart points={weightHistory} />
+          </Reveal>
+          <Reveal className="mt-6">
+            <ExerciseLogPanel clientId={id} />
+          </Reveal>
+        </section>
+
+        {/* 02 · CHECK-INS */}
+        <section id="checkins" className="mt-12 scroll-mt-40">
+          <SectionTitle number="02" title="Check-ins" />
+          <div className="mt-4">
+            <CheckinReviewPanel clientId={id} />
+          </div>
+        </section>
+
+        {/* 03 · PLAN */}
+        <section id="plan" className="mt-12 scroll-mt-40">
+          <SectionTitle number="03" title="Plan" />
+          <Reveal className="mt-4">
+            <ClientPlanEditor client={client} onSaved={loadAll} />
+          </Reveal>
+        </section>
+
+        {/* 04 · DIETA */}
+        <section id="dieta" className="mt-12 scroll-mt-40">
+          <SectionTitle number="04" title="Asignar dieta">
+            <PdfButton
+              onClick={handlePreviewPDF}
+              loading={generatingPdf}
+              disabled={dietEntries.length === 0}
+            />
+          </SectionTitle>
 
           <div className="mt-4">
             <DietInstructionEditor clientId={id} />
           </div>
 
           <div className="mt-4 space-y-4">
-            {entriesByMeal.map(({ meal, items }) => (
-              <div
+            {entriesByMeal.map(({ meal, items }, i) => (
+              <Reveal
                 key={meal.id}
-                className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+                delay={Math.min(i, 3) * 60}
+                className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5"
               >
-                <p className="font-display text-sm font-bold text-navy">
-                  {meal.icon} {meal.label}
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-display text-sm font-bold text-navy">
+                    {meal.icon} {meal.label}
+                  </p>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                      items.length > 0 ? "bg-navy text-white" : "bg-slate-100 text-slate-400"
+                    }`}
+                  >
+                    {items.length} {items.length === 1 ? "alimento" : "alimentos"}
+                  </span>
+                </div>
 
                 <DietInstructionEditor
                   clientId={id}
@@ -237,6 +426,7 @@ export default function AdminClientDetail() {
                   mealLabel={meal.label}
                   compact
                 />
+
                 {items.length === 0 ? (
                   <p className="mt-2 text-xs text-text-secondary">
                     Sin alimentos asignados.
@@ -246,7 +436,7 @@ export default function AdminClientDetail() {
                     {items.map((it) => (
                       <li
                         key={it.id}
-                        className="rounded-lg bg-surface-soft px-3 py-2 text-xs"
+                        className="animate-fade-in rounded-lg bg-surface-soft px-3 py-2 text-xs transition-colors hover:bg-slate-100"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0 flex-1">
@@ -281,30 +471,15 @@ export default function AdminClientDetail() {
                               aria-label={`Editar ${it.foods?.nombre || 'alimento'}`}
                               title="Editar alimento"
                             >
-                              <svg
-                                className="h-4 w-4"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth="2"
-                                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                                />
+                              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                               </svg>
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(it.id)}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-slate-400 ring-1 ring-slate-200 transition hover:bg-red-50 hover:text-red-500"
-                              aria-label={`Eliminar ${it.foods?.nombre || 'alimento'}`}
-                              title="Eliminar alimento"
-                            >
-                              ✕
-                            </button>
+                            <ConfirmDeleteButton
+                              label={it.foods?.nombre || 'alimento'}
+                              onConfirm={() => handleDelete(it.id)}
+                            />
                           </div>
                         </div>
                       </li>
@@ -312,8 +487,8 @@ export default function AdminClientDetail() {
                   </ul>
                 )}
 
-                <MealFoodPicker mealId={meal.id} onAdd={handleAddMealFood} />
-              </div>
+                <MealFoodPicker mealId={meal.id} onAdd={handleAddMealFood} onSaved={loadAll} />
+              </Reveal>
             ))}
           </div>
 
@@ -323,31 +498,17 @@ export default function AdminClientDetail() {
             history={dietHistory}
             onChange={loadAll}
           />
-        </div>
+        </section>
 
-        <div className="mt-10">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-navy">
-              Asignar rutina
-            </h2>
-            <button
+        {/* 05 · RUTINA */}
+        <section id="rutina" className="mt-12 scroll-mt-40">
+          <SectionTitle number="05" title="Asignar rutina">
+            <PdfButton
               onClick={handlePreviewRoutinePDF}
-              disabled={generatingRoutinePdf || routineEntries.length === 0}
-              className="inline-flex items-center gap-2 rounded-full bg-slate-200 px-4 py-2 text-xs font-bold text-navy transition-colors hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {generatingRoutinePdf ? (
-                "Generando..."
-              ) : (
-                <>
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                  </svg>
-                  Previsualizar PDF
-                </>
-              )}
-            </button>
-          </div>
+              loading={generatingRoutinePdf}
+              disabled={routineEntries.length === 0}
+            />
+          </SectionTitle>
 
           <div className="mt-4">
             <AdminRoutineEditor
@@ -363,7 +524,7 @@ export default function AdminClientDetail() {
             history={routineHistory}
             onChange={loadAll}
           />
-        </div>
+        </section>
       </div>
 
       <DietEntryEditModal
@@ -372,6 +533,8 @@ export default function AdminClientDetail() {
         onClose={() => setEditingDietEntry(null)}
         onSaved={loadAll}
       />
+
+      <Toast toast={toast} />
     </div>
   );
 }

@@ -6,6 +6,9 @@ import {
   diaLabel,
 } from "../../lib/routines";
 import { updateDietEntry } from "../../lib/diets";
+import { notify } from "../ui/Toast";
+
+const BASE_UNITS = ["g", "ml"];
 
 export default function DietEntryEditModal({
   entry,
@@ -120,6 +123,22 @@ export default function DietEntryEditModal({
 
   if (!open || !entry) return null;
 
+  // Si el alimento guardado usa otra unidad (p. ej. "ud"), se mantiene como
+  // opción; antes el selector la cambiaba a "g" sin avisar al guardar.
+  const unitOptions = BASE_UNITS.includes(unit)
+    ? BASE_UNITS
+    : [...BASE_UNITS, unit];
+
+  const selectedFood = foodLabels.find(
+    (food) => String(food.id) === String(foodId),
+  );
+  // Lo escrito no coincide con el alimento seleccionado
+  const foodTextMismatch =
+    !loadingFoods &&
+    foodLabels.length > 0 &&
+    searchText !== (selectedFood?.label ?? "") &&
+    searchText !== (selectedFood?.nombre ?? "");
+
   const handleSearchChange = (event) => {
     const value = event.target.value;
     setSearchText(value);
@@ -134,13 +153,22 @@ export default function DietEntryEditModal({
   };
 
   const handleSave = async () => {
+    if (foodTextMismatch) {
+      notify(
+        "Elige el alimento de la lista desplegable.",
+        "error",
+      );
+      return;
+    }
+
     if (
       !foodId ||
       !mealId ||
       Number(amount) <= 0
     ) {
-      alert(
+      notify(
         "Revisa alimento, comida y cantidad.",
+        "error",
       );
       return;
     }
@@ -167,13 +195,15 @@ export default function DietEntryEditModal({
     setSaving(false);
 
     if (error) {
-      alert(
+      notify(
         "No se pudo actualizar el alimento: " +
           error.message,
+        "error",
       );
       return;
     }
 
+    notify("Alimento actualizado");
     await onSaved?.();
     onClose();
   };
@@ -190,7 +220,12 @@ export default function DietEntryEditModal({
         }
       }}
     >
-      <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-2xl sm:rounded-[2rem] sm:p-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Editar alimento asignado"
+        className="max-h-[94vh] w-full max-w-lg animate-fade-in-up overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-2xl sm:rounded-[2rem] sm:p-6"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-orange">
@@ -212,7 +247,8 @@ export default function DietEntryEditModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
+            aria-label="Cerrar"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xl text-slate-500 transition hover:bg-slate-200 hover:text-navy"
           >
             ×
           </button>
@@ -231,8 +267,19 @@ export default function DietEntryEditModal({
                 handleSearchChange
               }
               disabled={loadingFoods}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm font-bold text-navy outline-none focus:border-orange focus:ring-1 focus:ring-orange"
+              placeholder={loadingFoods ? "Cargando alimentos…" : "Buscar alimento"}
+              className={`w-full rounded-xl border bg-white px-3.5 py-3 text-sm font-bold text-navy outline-none focus:ring-1 ${
+                foodTextMismatch
+                  ? "border-amber-300 focus:border-amber-400 focus:ring-amber-400"
+                  : "border-slate-200 focus:border-orange focus:ring-orange"
+              }`}
             />
+
+            {foodTextMismatch && (
+              <p className="mt-1.5 text-[10px] font-bold text-amber-600">
+                Elige un alimento de la lista desplegable para poder guardar.
+              </p>
+            )}
 
             <datalist
               id={`edit-foods-${entry.id}`}
@@ -306,12 +353,11 @@ export default function DietEntryEditModal({
                 }
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm font-bold text-navy outline-none focus:border-orange focus:ring-1 focus:ring-orange"
               >
-                <option value="g">
-                  g
-                </option>
-                <option value="ml">
-                  ml
-                </option>
+                {unitOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

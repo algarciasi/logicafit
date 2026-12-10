@@ -44,7 +44,7 @@ const PLAN = [
 ]
 
 const TIPS = [
-  'Deja siempre 1 día de descanso entre sesiones esta primeras semanas.',
+  'Deja siempre 1 día de descanso entre sesiones estas primeras semanas.',
   'El ritmo correcto es aquel al que puedes hablar sin ahogarte.',
   'Unos minutos de caminata + movilidad antes de cada sesión evitan lesiones.',
   'Si un día no llegas al tiempo indicado, no pasa nada: repite esa sesión antes de avanzar.',
@@ -170,6 +170,5 @@ export async function generateRunningGuide() {
   doc.setTextColor(203, 213, 225)
   doc.text('Escríbeme por WhatsApp y lo vemos juntos, sin compromiso.', margin + 14, y + 24)
 
-  //doc.save('logica-fit-guia-primeros-5k.pdf')
-  await savePdf(doc, 'logica-fit-guia-primeros-5ks.pdf')
+  await savePdf(doc, 'logica-fit-guia-primeros-5k.pdf')
 }

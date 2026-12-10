@@ -7,6 +7,8 @@ import {
   reorderRoutineDay,
 } from "../../lib/routines";
 import RoutineEntryEditModal from "./RoutineEntryEditModal";
+import ConfirmDeleteButton from "./ConfirmDeleteButton";
+import { notify } from "../ui/Toast";
 
 export default function AdminRoutineEditor({ clientId, entries, onChange }) {
   const [groups, setGroups] = useState([]);
@@ -100,11 +102,17 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
       ? DIAS_SEMANA.map((day) => day.value)
       : selectedDays;
 
+    if (Number(seriesObjetivo) < 1) {
+      notify("Las series deben ser al menos 1.", "error");
+      return;
+    }
+
     const newItems = daysToAdd.map((day) => ({
       exercise: exerciseData,
       dia: day,
       series: Number(seriesObjetivo),
-      reps: Number(repsObjetivo),
+      // Reps vacías = sin objetivo fijo (antes se guardaba 0)
+      reps: repsObjetivo === "" ? null : Number(repsObjetivo),
       notas,
     }));
 
@@ -172,15 +180,22 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
       lastOrderByDay[day] = nextOrder;
     }
 
+    const savedCount = stagedExercises.length - failedItems.length;
+
     setStagedExercises(failedItems);
     setSaving(false);
 
     await onChange?.();
 
     if (failedItems.length > 0) {
-      alert(
+      notify(
         `${failedItems.length} ejercicio(s) no pudieron guardarse. ` +
           "Se mantienen en la lista para que puedas reintentarlo.",
+        "error",
+      );
+    } else {
+      notify(
+        `${savedCount} ${savedCount === 1 ? "ejercicio guardado" : "ejercicios guardados"} en la rutina`,
       );
     }
   };
@@ -189,13 +204,15 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
     const { error } = await deleteRoutineEntry(id);
 
     if (error) {
-      alert("Error al borrar: " + error.message);
+      notify("Error al borrar: " + error.message, "error");
       return;
     }
 
     if (selectedEntryId === id) {
       setSelectedEntryId(null);
     }
+
+    notify("Ejercicio eliminado");
 
     await onChange?.();
   };
@@ -246,7 +263,7 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
     setMovingEntryId(null);
 
     if (error) {
-      alert("No se pudo cambiar el orden: " + error.message);
+      notify("No se pudo cambiar el orden: " + error.message, "error");
       return;
     }
 
@@ -293,7 +310,7 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
                     <span className="truncate">{item.exercise.nombre}</span>
 
                     <span className="ml-1 shrink-0 font-extrabold text-orange">
-                      {item.series}×{item.reps}
+                      {item.series}×{item.reps ?? "?"}
                     </span>
                   </span>
 
@@ -625,59 +642,61 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
                           : "border-slate-100 bg-slate-50 hover:border-slate-200 hover:bg-slate-100"
                       }`}
                     >
-                      {/* FILA PRINCIPAL: pulsar selecciona para mover */}
-                      <button
-                        type="button"
-                        onClick={() => handleSelectForMove(item.id)}
-                        className="flex w-full items-start gap-3 px-3 py-3 text-left sm:px-4"
-                        aria-pressed={isSelected}
-                      >
-                        {/* ORDEN */}
-                        <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${
-                            isSelected
-                              ? "brand-gradient text-navy"
-                              : "border border-slate-200 bg-white text-slate-400"
-                          }`}
+                      {/* FILA PRINCIPAL: pulsar selecciona para mover.
+                          Las acciones van fuera del botón (antes había botones
+                          dentro de otro botón, que no es HTML válido). */}
+                      <div className="flex w-full items-start gap-3 px-3 py-3 sm:px-4">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectForMove(item.id)}
+                          className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                          aria-pressed={isSelected}
                         >
-                          {String(index + 1).padStart(2, "0")}
-                        </div>
-
-                        {/* CONTENIDO */}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-                            <span className="font-display text-sm font-extrabold leading-snug text-navy">
-                              {item.ejercicios?.nombre}
-                            </span>
-
-                            <span className="w-fit rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-extrabold text-orange shadow-sm">
-                              {item.series_objetivo} ×{" "}
-                              {item.reps_objetivo ?? "?"}
-                            </span>
+                          {/* ORDEN */}
+                          <div
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold transition-all duration-300 ${
+                              isSelected
+                                ? "brand-gradient scale-110 text-navy"
+                                : "border border-slate-200 bg-white text-slate-400"
+                            }`}
+                          >
+                            {String(index + 1).padStart(2, "0")}
                           </div>
 
-                          {item.notas_entrenador && (
-                            <p className="mt-1.5 text-xs font-medium italic leading-5 text-slate-400">
-                              “{item.notas_entrenador}”
-                            </p>
-                          )}
+                          {/* CONTENIDO */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                              <span className="font-display text-sm font-extrabold leading-snug text-navy">
+                                {item.ejercicios?.nombre}
+                              </span>
 
-                          {isSelected && (
-                            <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-orange">
-                              Seleccionado para mover
-                            </p>
-                          )}
-                        </div>
+                              <span className="w-fit rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-extrabold text-orange shadow-sm">
+                                {item.series_objetivo} ×{" "}
+                                {item.reps_objetivo ?? "?"}
+                              </span>
+                            </div>
+
+                            {item.notas_entrenador && (
+                              <p className="mt-1.5 text-xs font-medium italic leading-5 text-slate-400">
+                                “{item.notas_entrenador}”
+                              </p>
+                            )}
+
+                            {isSelected && (
+                              <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-orange">
+                                Seleccionado para mover
+                              </p>
+                            )}
+                          </div>
+                        </button>
 
                         {/* ACCIONES */}
-                        <div
-                          className="flex shrink-0 items-center gap-1.5"
-                          onClick={(event) => event.stopPropagation()}
-                        >
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setEditingEntry(item)}
                             title="Editar ejercicio"
+                            aria-label={`Editar ${item.ejercicios?.nombre || "ejercicio"}`}
                             className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-400 shadow-sm transition-colors hover:border-orange/20 hover:bg-orange/10 hover:text-orange"
                           >
                             <svg
@@ -685,6 +704,7 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
                               fill="none"
                               viewBox="0 0 24 24"
                               stroke="currentColor"
+                              aria-hidden="true"
                             >
                               <path
                                 strokeLinecap="round"
@@ -695,28 +715,14 @@ export default function AdminRoutineEditor({ clientId, entries, onChange }) {
                             </svg>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(item.id)}
+                          <ConfirmDeleteButton
+                            shape="rounded-full"
+                            label={item.ejercicios?.nombre || "ejercicio"}
                             title="Eliminar ejercicio"
-                            className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-300 shadow-sm transition-colors hover:border-red-100 hover:bg-red-50 hover:text-red-500"
-                          >
-                            <svg
-                              className="h-4 w-4"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth="2.5"
-                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                              />
-                            </svg>
-                          </button>
+                            onConfirm={() => handleDelete(item.id)}
+                          />
                         </div>
-                      </button>
+                      </div>
 
                       {/* CONTROLES DE REORDENACIÓN */}
                       {isSelected && (

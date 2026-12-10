@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { isAdminEmail } from '../lib/adminConfig'
-import { supabase } from '../lib/supabaseClient' 
 
-const isNativeApp = () => typeof window !== 'undefined' && window.Capacitor !== undefined
+// isNativePlatform() es la comprobación fiable: window.Capacitor puede
+// existir también en la web si algún módulo importa @capacitor/core.
+const isNativeApp = () =>
+  typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.())
 
 const NAV_LINKS_WEB = [
   { href: '/#metodo', label: 'Método', type: 'anchor' },
@@ -21,10 +23,23 @@ const NAV_LINKS_APP = [
   { to: '/conoceme', label: 'Sobre mí', type: 'link' },
 ]
 
-const HERO_PAGES = ['/', '/calculadoras', '/aprende', '/conoceme', '/planes', '/casos-reales', '/calculadora', '/calculadora-running']
+const HERO_PAGES = ['/', '/plan-gratis', '/calculadoras', '/aprende', '/conoceme', '/planes', '/casos-reales', '/calculadora', '/calculadora-running']
+
+// ¿Este enlace corresponde a la página actual? (Aprende también cubre /aprende/articulo)
+const isActivePath = (pathname, to) =>
+  to && (pathname === to || (to !== '/' && pathname.startsWith(`${to}/`)))
+
+// Icono de regalo para el enlace al plan gratis
+function GiftIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7m0 0H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zm0 0h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z" />
+    </svg>
+  )
+}
 
 export default function Navbar() {
-  const { user } = useAuth()
+  const { user, signOut } = useAuth()
   const isAdmin = isAdminEmail(user?.email)
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -39,31 +54,80 @@ export default function Navbar() {
 
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut()
+      await signOut()
       closeMenu()
-      navigate('/') 
+      navigate('/')
     } catch (error) {
-      console.error("Error cerrando sesión:", error)
+      console.error('Error cerrando sesión:', error)
     }
   }
 
+  // Enlaces a una sección de la Home (p. ej. "Método"): navegación interna
+  // sin recargar la página; el scroll lo hace el efecto de abajo.
+  const handleAnchorClick = (e, href) => {
+    e.preventDefault()
+    closeMenu()
+    const [path, hash] = href.split('#')
+    if (location.pathname === (path || '/') && location.hash === `#${hash}`) {
+      document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    navigate(`${path || '/'}#${hash}`)
+  }
+
+  // Al llegar con #seccion en la URL, baja hasta ella cuando ya está pintada
+  useEffect(() => {
+    if (!location.hash) return
+    const id = decodeURIComponent(location.hash.slice(1))
+    let tries = 0
+    let timer = 0
+    const tryScroll = () => {
+      const el = document.getElementById(id)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      } else if (tries++ < 20) {
+        timer = setTimeout(tryScroll, 50)
+      }
+    }
+    // Pequeña espera: así va después de cualquier "volver arriba" al cambiar de página
+    timer = setTimeout(tryScroll, 80)
+    return () => clearTimeout(timer)
+  }, [location.pathname, location.hash])
+
+  // Cerrar el menú móvil al cambiar de página
+  useEffect(() => {
+    setOpen(false)
+  }, [location.pathname])
+
+  // Cerrar el menú móvil con la tecla Escape
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20)
-    window.addEventListener('scroll', handleScroll)
+    handleScroll() // por si la página ya carga con scroll
+    window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
+  const solid = scrolled || !isHeroPage
+
   const navBg = `bg-navy h-16 sm:h-auto ${
-    scrolled || !isHeroPage
+    solid
       ? 'sm:bg-surface/95 sm:backdrop-blur-md sm:shadow-sm sm:border-b sm:border-slate-100 sm:py-2'
       : 'sm:bg-transparent sm:py-5'
   }`
-  
-  const textColor = `text-white ${scrolled || !isHeroPage ? 'sm:text-navy' : 'sm:text-white'}`
-  const linkColor = scrolled || !isHeroPage ? 'text-text-secondary hover:text-navy' : 'text-slate-200 hover:text-white'
+
+  const textColor = `text-white ${solid ? 'sm:text-navy' : 'sm:text-white'}`
+  const linkColor = solid ? 'text-text-secondary hover:text-navy' : 'text-slate-200 hover:text-white'
+  const activeColor = solid ? 'text-navy' : 'text-white'
 
   return (
-    <header className={`fixed top-0 left-0 w-full z-50 transition-all duration-200 ${navBg}`}>
+    <header className={`fixed top-0 left-0 w-full z-50 transition-all duration-300 ${navBg}`}>
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-6 lg:px-8">
 
         <Link to="/" onClick={closeMenu} className="flex items-center gap-2 group relative z-50">
@@ -74,23 +138,58 @@ export default function Navbar() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-8 text-[13px] font-bold uppercase tracking-wide">
-          {NAV_LINKS.map((item) => (
-            <div key={item.label} className="relative group">
-              {item.type === 'anchor' ? (
-                <a href={item.href} className={`transition-colors py-2 ${linkColor}`}>
-                  {item.label}
-                </a>
-              ) : (
-                <Link to={item.to} className={`transition-colors py-2 ${linkColor}`}>
-                  {item.label}
-                </Link>
-              )}
-              <span className={`absolute -bottom-1 left-0 w-0 h-[2px] transition-all duration-300 group-hover:w-full ${scrolled || !isHeroPage ? 'bg-navy' : 'bg-white'}`}></span>
-            </div>
-          ))}
+          {NAV_LINKS.map((item) => {
+            const active = item.type === 'link' && isActivePath(location.pathname, item.to)
+            return (
+              <div key={item.label} className="relative group">
+                {item.type === 'anchor' ? (
+                  <a
+                    href={item.href}
+                    onClick={(e) => handleAnchorClick(e, item.href)}
+                    className={`transition-colors py-2 ${linkColor}`}
+                  >
+                    {item.label}
+                  </a>
+                ) : (
+                  <Link
+                    to={item.to}
+                    aria-current={active ? 'page' : undefined}
+                    className={`transition-colors py-2 ${active ? activeColor : linkColor}`}
+                  >
+                    {item.label}
+                  </Link>
+                )}
+                {/* Subrayado: fijo en naranja en la página actual, al pasar el ratón en el resto */}
+                <span
+                  className={`absolute -bottom-1 left-0 h-[2px] transition-all duration-300 ${
+                    active
+                      ? 'w-full bg-orange'
+                      : `w-0 group-hover:w-full ${solid ? 'bg-navy' : 'bg-white'}`
+                  }`}
+                />
+              </div>
+            )
+          })}
         </nav>
 
         <div className="hidden md:flex items-center gap-5">
+          {/* Regalo: plan gratis, destacado con brillo */}
+          {!native && (
+            <Link
+              to="/plan-gratis"
+              aria-current={location.pathname === '/plan-gratis' ? 'page' : undefined}
+              className="nav-gift group relative inline-flex items-center gap-1.5 overflow-hidden rounded-full border border-orange/60 bg-orange/10 px-3.5 py-2 text-[13px] font-extrabold uppercase tracking-wide text-orange transition-all hover:-translate-y-0.5 hover:bg-orange hover:text-navy"
+            >
+              <span className="nav-gift-icon inline-flex">
+                <GiftIcon />
+              </span>
+              Regalo
+              <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-orange opacity-75 motion-safe:animate-ping" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-orange" />
+              </span>
+            </Link>
+          )}
           {isAdmin && (
             <Link to="/admin/clientes" className={`text-sm font-bold transition-colors ${textColor} hover:text-orange`}>
               Admin
@@ -99,9 +198,10 @@ export default function Navbar() {
           <Link to={user ? '/dashboard' : '/login'} className={`text-sm font-bold transition-colors ${textColor} hover:text-orange`}>
             {user ? 'Mi área' : 'Acceder'}
           </Link>
-          
+
           {user && (
-            <button 
+            <button
+              type="button"
               onClick={handleLogout}
               className={`text-sm font-bold transition-colors ${textColor} hover:text-red-500`}
             >
@@ -118,6 +218,22 @@ export default function Navbar() {
 
         {/* SECCIÓN MÓVIL (MI ÁREA + HAMBURGUESA Y MENÚ DESPLEGABLE) */}
         <div className="flex items-center gap-2 md:hidden relative">
+          {!native && (
+            <Link
+              to="/plan-gratis"
+              onClick={closeMenu}
+              aria-label="Regalo: plan gratis"
+              className="nav-gift relative z-50 flex h-10 w-10 items-center justify-center rounded-full border border-orange/60 bg-orange/15 text-orange transition-transform active:scale-95"
+            >
+              <span className="nav-gift-icon inline-flex">
+                <GiftIcon className="h-5 w-5" />
+              </span>
+              <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-orange opacity-75 motion-safe:animate-ping" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-orange" />
+              </span>
+            </Link>
+          )}
           <Link
             to={user ? '/dashboard' : '/login'}
             onClick={closeMenu}
@@ -128,8 +244,10 @@ export default function Navbar() {
 
           {/* Botón Hamburguesa */}
           <button
+            type="button"
             onClick={() => setOpen(!open)}
-            aria-label="Menú"
+            aria-label={open ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={open}
             className="relative z-50 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition-colors"
           >
             <div className="relative w-5 h-4">
@@ -139,24 +257,25 @@ export default function Navbar() {
             </div>
           </button>
 
-          {/* DROPDOWN MENU ESTILO TARJETA (Totalmente anclado a la derecha debajo de la cabecera) */}
+          {/* DROPDOWN: montaje condicional (evita el efecto fantasma en Android) */}
           {open && (
             <>
               {/* Fondo invisible que cubre toda la pantalla para cerrar el menú al hacer clic fuera */}
-              <div 
-                className="fixed inset-0 z-40" 
+              <div
+                className="fixed inset-0 z-40"
                 onClick={closeMenu}
               ></div>
-              
-              {/* TARJETA FLOTANTE: Ancho contenido (w-56) y posición absoluta respecto a la cabecera */}
+
+              {/* TARJETA FLOTANTE */}
               <div className="absolute right-0 top-full mt-4 z-50 flex w-56 flex-col rounded-3xl bg-navy p-5 shadow-2xl ring-1 ring-white/10 animate-fade-in-up origin-top-right">
                 <nav className="flex flex-col">
                   {NAV_LINKS.map((item, index) => {
                     const num = String(index + 1).padStart(2, '0')
+                    const active = item.type === 'link' && isActivePath(location.pathname, item.to)
                     const content = (
                       <>
                         <span className="text-orange font-mono text-[11px] font-bold tracking-widest">{num}</span>
-                        <span className="font-display text-xl font-extrabold text-white tracking-tight">
+                        <span className={`font-display text-xl font-extrabold tracking-tight ${active ? 'text-orange' : 'text-white'}`}>
                           {item.label}
                         </span>
                       </>
@@ -164,11 +283,22 @@ export default function Navbar() {
                     const rowClass = 'flex items-center gap-3 py-2.5 border-b border-white/5 active:translate-x-1 transition-transform'
 
                     return item.type === 'anchor' ? (
-                      <a key={item.label} href={item.href} onClick={closeMenu} className={rowClass}>
+                      <a
+                        key={item.label}
+                        href={item.href}
+                        onClick={(e) => handleAnchorClick(e, item.href)}
+                        className={rowClass}
+                      >
                         {content}
                       </a>
                     ) : (
-                      <Link key={item.label} to={item.to} onClick={closeMenu} className={rowClass}>
+                      <Link
+                        key={item.label}
+                        to={item.to}
+                        onClick={closeMenu}
+                        aria-current={active ? 'page' : undefined}
+                        className={rowClass}
+                      >
                         {content}
                       </Link>
                     )
@@ -182,9 +312,26 @@ export default function Navbar() {
                   )}
                 </nav>
 
+                {!native && (
+                  <Link
+                    to="/plan-gratis"
+                    onClick={closeMenu}
+                    className="brand-gradient mt-4 flex items-center gap-3 rounded-2xl px-4 py-3 text-navy shadow-lg active:scale-[0.98]"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy/10">
+                      <GiftIcon className="h-5 w-5" />
+                    </span>
+                    <span className="leading-tight">
+                      <span className="block text-[10px] font-extrabold uppercase tracking-widest">Regalo</span>
+                      <span className="block font-display text-base font-extrabold">Tu plan gratis</span>
+                    </span>
+                  </Link>
+                )}
+
                 {user && (
-                  <button 
-                    onClick={handleLogout} 
+                  <button
+                    type="button"
+                    onClick={handleLogout}
                     className="mt-5 w-full flex items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-center text-[11px] font-bold uppercase tracking-widest text-red-400 active:bg-red-500/20 transition-colors"
                   >
                     Cerrar sesión

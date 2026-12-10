@@ -30,7 +30,7 @@ export async function addDietInstruction({
       momento_dia: momentoDia || null,
       dia_semana: diaSemana ?? null,
       opcion: opcion ?? null,
-      indicaciones: indicaciones.trim(),
+      indicaciones: (indicaciones || '').trim(),
       updated_at: new Date().toISOString(),
     })
     .select(SELECT)
@@ -57,7 +57,7 @@ export async function updateDietInstruction(
       momento_dia: momentoDia || null,
       dia_semana: diaSemana ?? null,
       opcion: opcion ?? null,
-      indicaciones: indicaciones.trim(),
+      indicaciones: (indicaciones || '').trim(),
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
@@ -71,10 +71,23 @@ export async function updateDietInstruction(
 }
 
 export async function deleteDietInstruction(id) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('dieta_indicaciones')
     .delete()
     .eq('id', id)
+    .select('id')
 
-  return { error }
+  if (error) return { error }
+
+  // Si RLS lo bloquea, Supabase no da error: borra 0 filas en silencio
+  if (!data || data.length === 0) {
+    return {
+      error: {
+        message:
+          'No se ha borrado ninguna fila (0 filas afectadas). Revisa los permisos/RLS de la tabla dieta_indicaciones en Supabase.',
+      },
+    }
+  }
+
+  return { error: null }
 }

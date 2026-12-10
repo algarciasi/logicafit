@@ -23,6 +23,12 @@ const PROT_KEYS = ["proteinas", "p"];
 const CARB_KEYS = ["carbos", "carbohidratos", "c"];
 const FAT_KEYS = ["grasas", "f"];
 
+// Las kcal y macros de `foods` van por 100 g. Solo se pueden calcular si la
+// cantidad está en gramos (o ml, que se aproxima igual). En unidades ("ud"),
+// multiplicar por cantidad/100 daba cifras absurdas (2 huevos = 3 kcal).
+const PER_100_UNITS = ["g", "ml"];
+const isPer100 = (entry) => PER_100_UNITS.includes(entry.unidad || "g");
+
 async function loadImageAsDataUrl(url) {
   const response = await fetch(url);
   const blob = await response.blob();
@@ -127,8 +133,14 @@ export async function generateRoutinePdf(
       if (it.notas_entrenador) {
         doc.setFontSize(8.5);
         doc.setTextColor(...GRAY);
-        doc.text(`   "${it.notas_entrenador}"`, margin + 12, y);
-        y += 13;
+        // Las notas largas se parten en varias líneas en vez de salirse de la hoja
+        const noteLines = doc.splitTextToSize(
+          `"${it.notas_entrenador}"`,
+          pageWidth - margin * 2 - 24,
+        );
+        ensureSpace(noteLines.length * 11 + 2);
+        doc.text(noteLines, margin + 24, y);
+        y += noteLines.length * 11 + 2;
       }
     });
     y += 10;
@@ -182,6 +194,7 @@ function calcMealAverage(items, macroKeys) {
 
   items.forEach((entry) => {
     if (!entry.foods) return;
+    if (!isPer100(entry)) return; // en unidades no se puede calcular
 
     const value =
       (getMacroVal(entry.foods, macroKeys) * (Number(entry.cantidad_g) || 0)) /
@@ -232,11 +245,14 @@ function mealMacros(items) {
   };
 }
 
-const formatPdfNumber = (value) =>
+const formatPdfNumber = (value, decimals = 1) =>
   Number(value || 0).toLocaleString("es-ES", {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: decimals,
   });
+
+// Las kcal se muestran sin decimales
+const formatKcal = (value) => formatPdfNumber(value, 0);
 
 const macroLine = (m) =>
   `P ${formatPdfNumber(m.protein)}g  ·  C ${formatPdfNumber(
@@ -280,7 +296,17 @@ export async function generateDietPdf(client, dietEntries, preview = false) {
     margin,
     y,
   );
-  y += 22;
+  y += 12;
+
+  if (dietEntries.some((e) => !isPer100(e))) {
+    doc.text(
+      "Los alimentos indicados en unidades no suman kcal ni macros en los totales.",
+      margin,
+      y,
+    );
+    y += 12;
+  }
+  y += 10;
 
   dayGroups.forEach((group) => {
     if (group.items.length === 0) return;
@@ -308,7 +334,7 @@ export async function generateDietPdf(client, dietEntries, preview = false) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9.5);
       doc.text(
-        `${formatPdfNumber(dayTotals.kcal)} kcal`,
+        `${formatKcal(dayTotals.kcal)} kcal`,
         pageWidth - margin - 12,
         y + 3,
         { align: "right" },
@@ -322,7 +348,7 @@ export async function generateDietPdf(client, dietEntries, preview = false) {
       doc.setFontSize(11);
       doc.setTextColor(...BRAND_GOLD);
       doc.text(
-        `Total del día: ${formatPdfNumber(dayTotals.kcal)} kcal`,
+        `Total del día: ${formatKcal(dayTotals.kcal)} kcal`,
         margin,
         y,
       );
@@ -348,7 +374,7 @@ export async function generateDietPdf(client, dietEntries, preview = false) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
       doc.setTextColor(...GRAY);
-      doc.text(`${formatPdfNumber(mm.kcal)} kcal`, pageWidth - margin, y, {
+      doc.text(`${formatKcal(mm.kcal)} kcal`, pageWidth - margin, y, {
         align: "right",
       });
       y += 13;
@@ -382,7 +408,8 @@ export async function generateDietPdf(client, dietEntries, preview = false) {
         byOption[optKey].forEach((it) => {
           ensureSpace(26);
           const food = it.foods || {};
-          const factor = (Number(it.cantidad_g) || 0) / 100;
+          const per100 = isPer100(it);
+          const factor = per100 ? (Number(it.cantidad_g) || 0) / 100 : 0;
           const kcal = Math.round(getMacroVal(food, KCAL_KEYS) * factor);
           const itemMacros = {
             protein: getMacroVal(food, PROT_KEYS) * factor,
@@ -399,14 +426,36 @@ export async function generateDietPdf(client, dietEntries, preview = false) {
             indent,
             y,
           );
-          doc.setTextColor(...BRAND_GOLD);
-          doc.text(`${kcal} kcal`, pageWidth - margin, y, { align: "right" });
+          if (per100) {
+            doc.setTextColor(...BRAND_GOLD);
+            doc.text(`${kcal} kcal`, pageWidth - margin, y, { align: "right" });
+          }
           y += 11;
 
-          doc.setFontSize(8);
-          doc.setTextColor(...GRAY);
-          doc.text(macroLine(itemMacros), indent + 10, y);
-          y += 15;
+          if (per100) {
+            doc.setFontSize(8);
+            doc.setTextColor(...GRAY);
+            doc.text(macroLine(itemMacros), indent + 10, y);
+            y += 4;
+          }
+
+          // Indicaciones del alimento (antes no salían en el PDF)
+          if (it.notas) {
+            doc.setFont("helvetica", "italic");
+            doc.setFontSize(8.5);
+            doc.setTextColor(...GRAY);
+            const noteLines = doc.splitTextToSize(
+              it.notas,
+              pageWidth - margin - (indent + 10),
+            );
+            y += 10;
+            ensureSpace(noteLines.length * 11);
+            doc.text(noteLines, indent + 10, y);
+            y += (noteLines.length - 1) * 11;
+            doc.setFont("helvetica", "normal");
+          }
+
+          y += 11;
         });
 
         if (multipleOptions) y += 4;

@@ -109,6 +109,31 @@ export async function updateRoutineEntry(
 }
 
 /*
+  Actualiza el campo `orden` de varias filas a la vez (en paralelo).
+  Comprueba que cada update afecta a una fila: si RLS lo bloquea en
+  silencio (0 filas), devuelve un error en vez de darlo por bueno.
+*/
+async function updateOrders(updates) {
+  const results = await Promise.all(
+    updates.map(({ id, orden }) =>
+      supabase.from("rutinas").update({ orden }).eq("id", id).select("id"),
+    ),
+  );
+
+  for (const { data, error } of results) {
+    if (error) return error;
+    if (!data || data.length === 0) {
+      return {
+        message:
+          "No se ha actualizado el orden (0 filas afectadas). Revisa los permisos/RLS de la tabla rutinas en Supabase.",
+      };
+    }
+  }
+
+  return null;
+}
+
+/*
   Reordena COMPLETAMENTE un día.
 
   Recibe los ejercicios YA en el orden deseado y termina guardándolos
@@ -120,6 +145,9 @@ export async function updateRoutineEntry(
 
   Esto evita conflictos incluso si en Supabase existe una restricción
   única sobre día + orden.
+
+  Cada paso lanza todas las peticiones a la vez, así que reordenar un día
+  de 8 ejercicios son 2 esperas en lugar de 16.
 */
 export async function reorderRoutineDay(orderedEntries = []) {
   if (!orderedEntries.length) {
@@ -127,36 +155,16 @@ export async function reorderRoutineDay(orderedEntries = []) {
   }
 
   // Paso 1: mover todos a números temporales que no colisionen.
-  for (let index = 0; index < orderedEntries.length; index += 1) {
-    const entry = orderedEntries[index];
-
-    const { error } = await supabase
-      .from("rutinas")
-      .update({
-        orden: 10000 + index,
-      })
-      .eq("id", entry.id);
-
-    if (error) {
-      return { error };
-    }
-  }
+  const tempError = await updateOrders(
+    orderedEntries.map((entry, index) => ({ id: entry.id, orden: 10000 + index })),
+  );
+  if (tempError) return { error: tempError };
 
   // Paso 2: normalizar definitivamente a 1, 2, 3...
-  for (let index = 0; index < orderedEntries.length; index += 1) {
-    const entry = orderedEntries[index];
-
-    const { error } = await supabase
-      .from("rutinas")
-      .update({
-        orden: index + 1,
-      })
-      .eq("id", entry.id);
-
-    if (error) {
-      return { error };
-    }
-  }
+  const finalError = await updateOrders(
+    orderedEntries.map((entry, index) => ({ id: entry.id, orden: index + 1 })),
+  );
+  if (finalError) return { error: finalError };
 
   return { error: null };
 }

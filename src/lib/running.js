@@ -21,8 +21,11 @@ export function formatSecondsToTime(totalSeconds) {
 }
 
 export function formatPace(secondsPerKm) {
-  const m = Math.floor(secondsPerKm / 60)
-  const s = Math.round(secondsPerKm % 60)
+  // Se redondea el total antes de separar minutos y segundos:
+  // así 4:59,6 pasa a 5:00 y nunca sale "4:60".
+  const total = Math.round(secondsPerKm)
+  const m = Math.floor(total / 60)
+  const s = total % 60
   return `${m}:${String(s).padStart(2, '0')} /km`
 }
 

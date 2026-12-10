@@ -19,7 +19,7 @@ export const articles = [
 
         <h2 className="mt-12 mb-6 font-display text-2xl font-bold text-navy">1. Cambiar de rutina constantemente no es progresar</h2>
         <p className="mb-6">
-          Es tentador no te lo voy a negar. Ves en redes un sistema nuevo que promete ser la puta ostia que a los gurús les funciona (ellos/as se dedican a su cuerpo y su vida gira alrededor de ello, tu vida no), y cambias tu entrenamiento. Dos semanas después, pruebas otro. Durante mucho tiempo pensé que "sorprender al músculo" cambiando la rutina significaba mejores resultados, pero no es así.
+          Es tentador, no te lo voy a negar. Ves en redes un sistema nuevo que promete ser la puta hostia que a los gurús les funciona (ellos/as se dedican a su cuerpo y su vida gira alrededor de ello, tu vida no), y cambias tu entrenamiento. Dos semanas después, pruebas otro. Durante mucho tiempo pensé que "sorprender al músculo" cambiando la rutina significaba mejores resultados, pero no es así.
         </p>
         <p className="mb-6">
           La realidad es que el músculo no se sorprende, se adapta a la tensión que le aplicas. Si cambias los ejercicios cada semana, es imposible saber si estás ganando fuerza real o simplemente mejorando neurológicamente en un movimiento nuevo. Tienes que darle tiempo a una programación para que funcione y, sobre todo, para poder medir si estás progresando de verdad.
@@ -35,7 +35,7 @@ export const articles = [
           He pasado por casi todas las estructuras que existen. He hecho rutinas divididas tradicionales (Weider), he entrenado con frecuencia dos, he probado Push/Pull/Legs y Torso/Pierna.
         </p>
         <p className="mb-6">
-          ¿La conclusión? Todas funcionan. Depende de cada persona, depende de su genética, de su descanso, de su alimentación, determina cuál tiene sentido nop es sencillo. Defender un único sistema como el "definitivo" demuestra poca visión.
+          ¿La conclusión? Todas funcionan. Depende de cada persona: de su genética, de su descanso, de su alimentación. Determinar cuál tiene sentido no es sencillo. Defender un único sistema como el "definitivo" demuestra poca visión.
         </p>
 
         <CoachNote title="Lo que hago yo">
@@ -49,7 +49,7 @@ export const articles = [
 
         <h2 className="mt-12 mb-6 font-display text-2xl font-bold text-navy">5. Comer bien no debe ser complicado</h2>
         <p className="mb-6">
-          He contado macros al gramo y he comido por intuición. Al final, se trata de principios simples: asegúrate de comer suficiente proteína, mantén las calorías en el rango de tu objetivo (superávit o déficit), elige alimentos razonablemente nutritivos la mayor parte del tiempo y ten flexibilidad. Si no hay adherencia y te supone un estrés constante, la dieta no la seguirás y efecto rebote será mayor. No necesitas dietas cerradas de pechuga, arroz y brócoli (no te dedicas al fitness).
+          He contado macros al gramo y he comido por intuición. Al final, se trata de principios simples: asegúrate de comer suficiente proteína, mantén las calorías en el rango de tu objetivo (superávit o déficit), elige alimentos razonablemente nutritivos la mayor parte del tiempo y ten flexibilidad. Si no hay adherencia y te supone un estrés constante, no seguirás la dieta y el efecto rebote será mayor. No necesitas dietas cerradas de pechuga, arroz y brócoli (no te dedicas al fitness).
         </p>
 
         <h2 className="mt-12 mb-6 font-display text-2xl font-bold text-navy">6. El mejor plan es el que puedes mantener en el tiempo</h2>
@@ -64,7 +64,7 @@ export const articles = [
 
         <h2 className="mt-12 mb-6 font-display text-2xl font-bold text-navy">8. Tener experiencia no significa no necesitar ayuda</h2>
         <p className="mb-6">
-          Llevo mas de 20 años entre hierros, me he formado profesionalmente para esto, y sin embargo, yo también tengo mi propio entrenador.
+          Llevo más de 20 años entre hierros, me he formado profesionalmente para esto, y sin embargo, yo también tengo mi propio entrenador.
         </p>
         <p className="mb-6">
           ¿Por qué? Porque la perspectiva externa es vital. Alguien objetivo que vea mis entrenamientos, que evite que modifique cosas continuamente cuando tengo un mal día, y que me obligue a rendir cuentas en las revisiones. Tener entrenador no significa no saber entrenar; significa entender el valor de la objetividad.

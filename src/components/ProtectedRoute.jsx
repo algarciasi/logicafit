@@ -1,19 +1,18 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import RouteLoader from './RouteLoader'
 
 export default function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
+  const location = useLocation()
 
   if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-sm text-text-secondary">Cargando…</p>
-      </div>
-    )
+    return <RouteLoader />
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />
+    // Guardamos a dónde quería ir: tras iniciar sesión, Login le devuelve ahí
+    return <Navigate to="/login" replace state={{ from: location }} />
   }
 
   return children

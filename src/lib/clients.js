@@ -7,6 +7,10 @@ export const OBJETIVOS = [
   { value: 'running', label: 'Running' },
 ]
 
+// En ilike, "%" y "_" son comodines. Un email como "ana_r@x.com" encajaba
+// también con "anaXr@x.com". Se escapan para buscar el texto literal.
+const escapeLike = (text) => String(text).replace(/[\\%_]/g, (c) => `\\${c}`)
+
 export function objetivoLabel(value) {
   return OBJETIVOS.find((o) => o.value === value)?.label || value
 }
@@ -16,7 +20,7 @@ export async function getClientByEmail(email) {
   const { data, error } = await supabase
     .from('clients')
     .select('*')
-    .ilike('email', normalized)
+    .ilike('email', escapeLike(normalized))
     .maybeSingle()
   return { client: data, error }
 }

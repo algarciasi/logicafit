@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePrefersReducedMotion } from "../../../hooks/useMotion";
 import { listClientDiet } from "../../../lib/diets";
 import { listClientDietInstructions } from "../../../lib/dietInstructions";
 import { MEALS } from "../../../lib/macros";
@@ -25,13 +26,17 @@ const FULL_DAYS_MAP = {
   7: "Domingo",
 };
 
-const BRAND_YELLOW = "#FDE349";
 const BRAND_GOLD = "#DBAA1E";
 
 const getTodayAppDay = () => {
   const day = new Date().getDay();
   return day === 0 ? 7 : day;
 };
+
+// Las kcal/macros de `foods` van por 100 g: solo se pueden calcular si la
+// cantidad está en g o ml. En unidades ("ud") salían cifras absurdas.
+const PER_100_UNITS = ["g", "ml"];
+const isPer100 = (entry) => PER_100_UNITS.includes(entry?.unidad || "g");
 
 const getMacroVal = (food, keys) => {
   for (const key of keys) {
@@ -62,6 +67,7 @@ const calcTodayMealAverage = (todayItems, macroKeys) => {
 
   todayItems.forEach((entry) => {
     if (!entry.foods) return;
+    if (!isPer100(entry)) return;
 
     const value =
       (getMacroVal(entry.foods, macroKeys) * (Number(entry.cantidad_g) || 0)) /
@@ -290,11 +296,21 @@ export default function DietaTab({ client }) {
     };
   }).filter((group) => group.items.length > 0);
 
-  const totalMacros = totalP + totalC + totalF || 1;
+  /*
+    Porcentaje de las kcal que aporta cada macro (proteína y carbohidratos
+    4 kcal/g, grasas 9 kcal/g). Antes se calculaba sobre los gramos, y las
+    grasas salían muy por debajo de su peso real en la dieta.
+  */
+  const kcalP = totalP * 4;
+  const kcalC = totalC * 4;
+  const kcalF = totalF * 9;
+  const totalMacroKcal = kcalP + kcalC + kcalF || 1;
 
-  const pctP = Math.round((totalP / totalMacros) * 100);
-  const pctC = Math.round((totalC / totalMacros) * 100);
-  const pctF = Math.round((totalF / totalMacros) * 100);
+  const pctP = Math.round((kcalP / totalMacroKcal) * 100);
+  const pctC = Math.round((kcalC / totalMacroKcal) * 100);
+  const pctF = Math.round((kcalF / totalMacroKcal) * 100);
+
+  const hasUnitItems = entriesForToday.some((entry) => !isPer100(entry));
 
   /*
     Normalizamos momento_dia porque una indicación general puede llegar
@@ -483,61 +499,15 @@ export default function DietaTab({ client }) {
             ================================================== */}
             <div className="mb-2 overflow-hidden rounded-[2rem] bg-white p-6 shadow-sm ring-1 ring-slate-100">
               <div className="flex flex-col items-center gap-8 sm:flex-row">
-                {/* Kcal */}
-                <div className="relative flex h-36 w-36 shrink-0 items-center justify-center">
-                  <svg
-                    className="absolute inset-0 h-full w-full -rotate-90 transform"
-                    viewBox="0 0 100 100"
-                  >
-                    <defs>
-                      <linearGradient
-                        id="diet-ring-gradient"
-                        x1="0%"
-                        y1="0%"
-                        x2="100%"
-                        y2="100%"
-                      >
-                        <stop offset="0%" stopColor={BRAND_YELLOW} />
-
-                        <stop offset="100%" stopColor={BRAND_GOLD} />
-                      </linearGradient>
-                    </defs>
-
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="42"
-                      fill="none"
-                      stroke="#f1f5f9"
-                      strokeWidth="8"
-                    />
-
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="42"
-                      fill="none"
-                      stroke="url(#diet-ring-gradient)"
-                      strokeWidth="8"
-                      strokeLinecap="round"
-                      strokeDasharray={`${2 * Math.PI * 42}`}
-                      strokeDashoffset={0}
-                      className="drop-shadow-md transition-all duration-1000 ease-out"
-                    />
-                  </svg>
-
-                  <div className="flex flex-col items-center justify-center text-center px-4">
-                    {/* Reducimos un pelín la fuente a text-2xl y quitamos los decimales pasando un '0' a formatNumber */}
-                    <span className="font-display text-2xl font-extrabold leading-none tracking-tight text-navy">
-                      {formatNumber(totalKcal, 0)}
-                    </span>
-
-                    <span className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">
-                      Kcal de hoy
-                    </span>
-                  </div>
-                </div>
-
+                {/* Kcal + reparto de macros */}
+                <MacroRing
+                  segments={[
+                    { pct: pctP, color: "#1E293B" },
+                    { pct: pctC, color: "#3B82F6" },
+                    { pct: pctF, color: BRAND_GOLD },
+                  ]}
+                  kcal={totalKcal}
+                />
                 {/* Macros */}
                 <div className="flex w-full flex-1 flex-col gap-4">
                   <MacroBar
@@ -581,7 +551,10 @@ export default function DietaTab({ client }) {
                 <p className="text-[11px] font-medium leading-4 text-slate-500">
                   Los valores diarios son la media de las distintas opciones de
                   cada comida. Cambiar de opción abajo solo modifica la
-                  visualización.
+                  visualización. Los % indican qué parte de las kcal aporta
+                  cada macro.
+                  {hasUnitItems &&
+                    " Los alimentos en unidades no suman en estos totales."}
                 </p>
               </div>
             </div>
@@ -807,13 +780,15 @@ export default function DietaTab({ client }) {
 
                           <ul className="flex flex-col divide-y divide-slate-100">
                             {visibleItems.map((item) => {
-                              const foodKcal = Math.round(
-                                ((Number(
-                                  item.foods?.calorias || item.foods?.kcal,
-                                ) || 0) *
-                                  (Number(item.cantidad_g) || 0)) /
-                                  100,
-                              );
+                              const foodKcal = isPer100(item)
+                                ? Math.round(
+                                    ((Number(
+                                      item.foods?.calorias || item.foods?.kcal,
+                                    ) || 0) *
+                                      (Number(item.cantidad_g) || 0)) /
+                                      100,
+                                  )
+                                : null;
 
                               const dayLabel = item.dia_semana
                                 ? DAYS_MAP[item.dia_semana]
@@ -894,9 +869,11 @@ export default function DietaTab({ client }) {
                                       )}
                                     </div>
 
-                                    <span className="shrink-0 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-extrabold text-navy ring-1 ring-slate-100">
-                                      {foodKcal} kcal
-                                    </span>
+                                    {foodKcal !== null && (
+                                      <span className="shrink-0 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-extrabold text-navy ring-1 ring-slate-100">
+                                        {foodKcal} kcal
+                                      </span>
+                                    )}
                                   </div>
                                 </li>
                               );
@@ -918,23 +895,92 @@ export default function DietaTab({ client }) {
   );
 }
 
+/* Anillo con el reparto de kcal por macro, que se dibuja al cargar */
+function MacroRing({ segments, kcal }) {
+  const reduced = usePrefersReducedMotion();
+  const [drawn, setDrawn] = useState(false);
+
+  useEffect(() => {
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setDrawn(true));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, []);
+
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  let start = 0;
+
+  return (
+    <div className="relative flex h-36 w-36 shrink-0 items-center justify-center">
+      <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="8" />
+        {segments.map((segment, i) => {
+          const length = Math.max(0, (segment.pct / 100) * circumference - 1.5);
+          const offset = -start;
+          start += (segment.pct / 100) * circumference;
+          return (
+            <circle
+              key={i}
+              cx="50"
+              cy="50"
+              r={radius}
+              fill="none"
+              stroke={segment.color}
+              strokeWidth="8"
+              strokeDasharray={`${drawn ? length : 0} ${circumference}`}
+              strokeDashoffset={offset}
+              style={{
+                transition: reduced
+                  ? "none"
+                  : `stroke-dasharray 900ms cubic-bezier(0.22, 1, 0.36, 1) ${i * 180}ms`,
+              }}
+            />
+          );
+        })}
+      </svg>
+
+      <div className="flex flex-col items-center justify-center px-4 text-center">
+        <span className="font-display text-2xl font-extrabold leading-none tracking-tight text-navy">
+          {formatNumber(kcal, 0)}
+        </span>
+        <span className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">
+          Kcal de hoy
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function MacroBar({ label, value, percentage, className }) {
+  const reduced = usePrefersReducedMotion();
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
   return (
     <div>
       <div className="mb-1.5 flex justify-between text-xs font-bold">
         <span className="text-navy">{label}</span>
 
         <span className="text-slate-500">
-          {formatNumber(value)}g{" "}
-          <span className="font-medium text-slate-300">({percentage}%)</span>
+          {formatNumber(value, 1)}g{" "}
+          <span className="font-medium text-slate-300">({percentage}% kcal)</span>
         </span>
       </div>
 
       <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
         <div
-          className={`h-full rounded-full transition-all duration-1000 ease-out ${className}`}
+          className={`h-full rounded-full ${reduced ? "" : "transition-all duration-1000 ease-out"} ${className}`}
           style={{
-            width: `${Math.min(100, Math.max(0, percentage))}%`,
+            width: ready ? `${Math.min(100, Math.max(0, percentage))}%` : "0%",
           }}
         />
       </div>

@@ -53,11 +53,20 @@ export function calcMacros({ sex, age, weight, height, activity, goal }) {
   return { calories, protein, carbs, fat }
 }
 
+// Acepta los dos formatos de objetivo diario que hay en la app:
+//   - el de calcMacros():      { calories, protein, carbs, fat }
+//   - el de Calculadora.jsx:   { kcal, p, f, c }
+// Antes solo entendía el primero y en la calculadora pública salía NaN.
 export function mealTarget(daily, pct) {
+  const calories = daily.calories ?? daily.kcal ?? 0
+  const protein = daily.protein ?? daily.p ?? 0
+  const carbs = daily.carbs ?? daily.c ?? 0
+  const fat = daily.fat ?? daily.f ?? 0
+
   return {
-    calories: Math.round(daily.calories * pct),
-    protein: Math.round(daily.protein * pct),
-    carbs: Math.round(daily.carbs * pct),
-    fat: Math.round(daily.fat * pct),
+    calories: Math.round(calories * pct),
+    protein: Math.round(protein * pct),
+    carbs: Math.round(carbs * pct),
+    fat: Math.round(fat * pct),
   }
 }

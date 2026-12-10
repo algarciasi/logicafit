@@ -1,5 +1,12 @@
 import { supabase } from './supabaseClient'
 
+// Acepta "1,5" además de "1.5" (teclados en español)
+function toNumber(value) {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(String(value).replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
+
 const DIET_SELECT =
   'id, momento_dia, dia_semana, opcion, cantidad_g, unidad, notas, food_id, foods(id, nombre, calorias, proteinas, carbos, grasas, url_compra, supermercado)'
 
@@ -33,7 +40,7 @@ export async function addDietEntry({
       momento_dia: momentoDia,
       dia_semana: diaSemana ?? null,
       opcion: opcion ?? 1,
-      cantidad_g: cantidadG,
+      cantidad_g: toNumber(cantidadG),
       unidad: unidad || 'g',
       notas: notas?.trim() || null,
     })
@@ -62,7 +69,7 @@ export async function updateDietEntry(
       momento_dia: momentoDia,
       dia_semana: diaSemana ?? null,
       opcion: opcion ?? 1,
-      cantidad_g: cantidadG,
+      cantidad_g: toNumber(cantidadG),
       unidad: unidad || 'g',
       notas: notas?.trim() || null,
     })
@@ -85,7 +92,8 @@ export async function deleteDietEntry(id) {
   if (!data || data.length === 0) {
     return {
       error: {
-        message: 'No se ha borrado ninguna fila.',
+        message:
+          'No se ha borrado ninguna fila (0 filas afectadas). Revisa los permisos/RLS de la tabla diets en Supabase.',
       },
     }
   }

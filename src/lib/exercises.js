@@ -1,10 +1,14 @@
 import { supabase } from './supabaseClient'
 
+// En ilike, "%" y "_" son comodines. Si alguien escribe uno en el buscador
+// encajaría con cualquier cosa. Se escapan para buscar el texto literal.
+const escapeLike = (text) => String(text).replace(/[\\%_]/g, (c) => `\\${c}`)
+
 export async function searchExercises(query) {
   const { data, error } = await supabase
     .from('ejercicios')
     .select('id, nombre, grupo_muscular, video_url')
-    .ilike('nombre', `%${query}%`)
+    .ilike('nombre', `%${escapeLike(query.trim())}%`)
     .order('nombre')
     .limit(8)
   return { exercises: data || [], error }

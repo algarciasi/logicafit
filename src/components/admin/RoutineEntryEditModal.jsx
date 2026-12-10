@@ -7,6 +7,7 @@ import {
   DIAS_SEMANA,
   updateRoutineEntry,
 } from "../../lib/routines";
+import { notify } from "../ui/Toast";
 
 export default function RoutineEntryEditModal({
   entry,
@@ -150,12 +151,12 @@ export default function RoutineEntryEditModal({
 
   const handleSave = async () => {
     if (!exerciseId) {
-      alert("Selecciona un ejercicio.");
+      notify("Selecciona un ejercicio.", "error");
       return;
     }
 
     if (Number(series) < 1) {
-      alert("Las series deben ser al menos 1.");
+      notify("Las series deben ser al menos 1.", "error");
       return;
     }
 
@@ -163,8 +164,9 @@ export default function RoutineEntryEditModal({
       reps !== "" &&
       Number(reps) < 1
     ) {
-      alert(
+      notify(
         "Las repeticiones deben ser al menos 1.",
+        "error",
       );
       return;
     }
@@ -185,13 +187,15 @@ export default function RoutineEntryEditModal({
     setSaving(false);
 
     if (error) {
-      alert(
+      notify(
         "No se pudo actualizar el ejercicio: " +
           error.message,
+        "error",
       );
       return;
     }
 
+    notify("Ejercicio actualizado");
     await onSaved?.();
     onClose();
   };
@@ -208,7 +212,12 @@ export default function RoutineEntryEditModal({
         }
       }}
     >
-      <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-2xl sm:rounded-[2rem] sm:p-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Editar ejercicio de la rutina"
+        className="max-h-[94vh] w-full max-w-lg animate-fade-in-up overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-2xl sm:rounded-[2rem] sm:p-6"
+      >
 
         {/* CABECERA */}
         <div className="flex items-start justify-between gap-4">

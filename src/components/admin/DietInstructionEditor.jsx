@@ -6,6 +6,26 @@ import {
   listClientDietInstructions,
   updateDietInstruction,
 } from "../../lib/dietInstructions";
+import { notify } from "../ui/Toast";
+import ConfirmDeleteButton from "./ConfirmDeleteButton";
+
+/*
+  La ficha del cliente pinta este editor 6 veces (general + 5 comidas) y
+  antes cada uno pedía la misma tabla: 6 peticiones idénticas. Ahora la
+  primera petición se comparte. Tras guardar o borrar se pide de nuevo.
+*/
+const cache = new Map();
+
+function fetchInstructions(clientId, force = false) {
+  if (force || !cache.has(clientId)) {
+    const request = listClientDietInstructions(clientId).then((result) => {
+      if (result.error) cache.delete(clientId); // no guardamos errores
+      return result;
+    });
+    cache.set(clientId, request);
+  }
+  return cache.get(clientId);
+}
 
 export default function DietInstructionEditor({
   clientId,
@@ -24,13 +44,12 @@ export default function DietInstructionEditor({
 
   const isMeal = Boolean(mealId);
 
-  const load = async () => {
+  const load = async (force = false) => {
     if (!clientId) return;
 
     setLoading(true);
 
-    const { instructions, error } =
-      await listClientDietInstructions(clientId);
+    const { instructions, error } = await fetchInstructions(clientId, force);
 
     if (error) {
       console.error("Error cargando indicaciones de dieta:", error);
@@ -48,9 +67,7 @@ export default function DietInstructionEditor({
   const visibleInstructions = useMemo(
     () =>
       instructions.filter((item) =>
-        isMeal
-          ? item.momento_dia === mealId
-          : !item.momento_dia,
+        isMeal ? item.momento_dia === mealId : !item.momento_dia,
       ),
     [instructions, isMeal, mealId],
   );
@@ -65,14 +82,12 @@ export default function DietInstructionEditor({
   const handleEdit = (item) => {
     setEditingId(item.id);
     setDay(
-      item.dia_semana === null ||
-        item.dia_semana === undefined
+      item.dia_semana === null || item.dia_semana === undefined
         ? ""
         : String(item.dia_semana),
     );
     setOption(
-      item.opcion === null ||
-        item.opcion === undefined
+      item.opcion === null || item.opcion === undefined
         ? ""
         : String(item.opcion),
     );
@@ -88,54 +103,31 @@ export default function DietInstructionEditor({
     const payload = {
       momentoDia: mealId || null,
       diaSemana: day === "" ? null : Number(day),
-      opcion:
-        !isMeal || option === ""
-          ? null
-          : Number(option),
+      opcion: !isMeal || option === "" ? null : Number(option),
       indicaciones: cleanText,
     };
 
     const result = editingId
-      ? await updateDietInstruction(
-          editingId,
-          payload,
-        )
-      : await addDietInstruction({
-          clientId,
-          ...payload,
-        });
+      ? await updateDietInstruction(editingId, payload)
+      : await addDietInstruction({ clientId, ...payload });
 
     setSaving(false);
 
     if (result.error) {
-      alert(
-        "No se pudo guardar la indicación: " +
-          result.error.message,
-      );
+      notify("No se pudo guardar la indicación: " + result.error.message, "error");
       return;
     }
 
+    notify(editingId ? "Indicación actualizada" : "Indicación añadida");
     resetForm();
-    await load();
+    await load(true);
   };
 
   const handleDelete = async (id) => {
-    if (
-      !window.confirm(
-        "¿Eliminar esta indicación?",
-      )
-    ) {
-      return;
-    }
-
-    const { error } =
-      await deleteDietInstruction(id);
+    const { error } = await deleteDietInstruction(id);
 
     if (error) {
-      alert(
-        "No se pudo eliminar: " +
-          error.message,
-      );
+      notify("No se pudo eliminar: " + error.message, "error");
       return;
     }
 
@@ -143,23 +135,20 @@ export default function DietInstructionEditor({
       resetForm();
     }
 
-    await load();
+    notify("Indicación eliminada");
+    await load(true);
   };
 
   return (
     <div
       className={`rounded-2xl border border-slate-100 ${
-        compact
-          ? "mt-4 bg-slate-50/70 p-3.5"
-          : "bg-white p-4 shadow-sm"
+        compact ? "mt-4 bg-slate-50/70 p-3.5" : "bg-white p-4 shadow-sm"
       }`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-orange">
-            {isMeal
-              ? "Indicaciones de la comida"
-              : "Indicaciones generales"}
+            {isMeal ? "Indicaciones de la comida" : "Indicaciones generales"}
           </p>
 
           <h3
@@ -167,9 +156,7 @@ export default function DietInstructionEditor({
               compact ? "text-sm" : "text-base"
             }`}
           >
-            {isMeal
-              ? mealLabel
-              : "Notas del día"}
+            {isMeal ? mealLabel : "Notas del día"}
           </h3>
         </div>
 
@@ -184,108 +171,80 @@ export default function DietInstructionEditor({
         )}
       </div>
 
-      {!loading &&
-        visibleInstructions.length > 0 && (
-          <div className="mt-3 space-y-2">
-            {visibleInstructions.map(
-              (item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-100"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap gap-1.5">
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500">
-                          {item.dia_semana
-                            ? diaLabel(
-                                Number(
-                                  item.dia_semana,
-                                ),
-                              )
-                            : "Todos los días"}
-                        </span>
+      {loading && (
+        <div className="mt-3 h-10 animate-pulse rounded-xl bg-slate-100" aria-hidden="true" />
+      )}
 
-                        {isMeal &&
-                          item.opcion && (
-                            <span className="rounded-full bg-orange/10 px-2 py-0.5 text-[9px] font-bold text-orange">
-                              Opción{" "}
-                              {item.opcion}
-                            </span>
-                          )}
+      {!loading && visibleInstructions.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {visibleInstructions.map((item) => (
+            <div
+              key={item.id}
+              className={`animate-fade-in rounded-xl bg-white px-3 py-2.5 ring-1 transition ${
+                editingId === item.id ? "ring-orange/40" : "ring-slate-100"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500">
+                      {item.dia_semana
+                        ? diaLabel(Number(item.dia_semana))
+                        : "Todos los días"}
+                    </span>
 
-                        {isMeal &&
-                          !item.opcion && (
-                            <span className="rounded-full bg-navy/5 px-2 py-0.5 text-[9px] font-bold text-navy">
-                              Toda la comida
-                            </span>
-                          )}
-                      </div>
+                    {isMeal && item.opcion && (
+                      <span className="rounded-full bg-orange/10 px-2 py-0.5 text-[9px] font-bold text-orange">
+                        Opción {item.opcion}
+                      </span>
+                    )}
 
-                      <p className="mt-2 whitespace-pre-line text-xs font-medium leading-5 text-slate-600">
-                        {item.indicaciones}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleEdit(item)
-                        }
-                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50 text-slate-400 transition hover:bg-slate-100 hover:text-navy"
-                        aria-label="Editar indicación"
-                      >
-                        <svg
-                          className="h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                          />
-                        </svg>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleDelete(item.id)
-                        }
-                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50 text-slate-400 transition hover:bg-red-50 hover:text-red-500"
-                        aria-label="Eliminar indicación"
-                      >
-                        ×
-                      </button>
-                    </div>
+                    {isMeal && !item.opcion && (
+                      <span className="rounded-full bg-navy/5 px-2 py-0.5 text-[9px] font-bold text-navy">
+                        Toda la comida
+                      </span>
+                    )}
                   </div>
+
+                  <p className="mt-2 whitespace-pre-line text-xs font-medium leading-5 text-slate-600">
+                    {item.indicaciones}
+                  </p>
                 </div>
-              ),
-            )}
-          </div>
-        )}
+
+                <div className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(item)}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-slate-400 ring-1 ring-slate-200 transition hover:text-navy"
+                    aria-label="Editar indicación"
+                  >
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </button>
+
+                  <ConfirmDeleteButton
+                    label="indicación"
+                    title="Eliminar indicación"
+                    onConfirm={() => handleDelete(item.id)}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <select
           value={day}
-          onChange={(event) =>
-            setDay(event.target.value)
-          }
+          onChange={(event) => setDay(event.target.value)}
+          aria-label="Día de la indicación"
           className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-navy outline-none focus:border-orange focus:ring-1 focus:ring-orange"
         >
-          <option value="">
-            Todos los días
-          </option>
-
+          <option value="">Todos los días</option>
           {DIAS_SEMANA.map((item) => (
-            <option
-              key={item.value}
-              value={item.value}
-            >
+            <option key={item.value} value={item.value}>
               {item.label}
             </option>
           ))}
@@ -294,36 +253,26 @@ export default function DietInstructionEditor({
         {isMeal && (
           <select
             value={option}
-            onChange={(event) =>
-              setOption(event.target.value)
-            }
+            onChange={(event) => setOption(event.target.value)}
+            aria-label="Opción de la comida"
             className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-navy outline-none focus:border-orange focus:ring-1 focus:ring-orange"
           >
-            <option value="">
-              Toda la comida
-            </option>
-
-            {[1, 2, 3, 4, 5].map(
-              (number) => (
-                <option
-                  key={number}
-                  value={number}
-                >
-                  Opción {number}
-                </option>
-              ),
-            )}
+            <option value="">Toda la comida</option>
+            {[1, 2, 3, 4, 5].map((number) => (
+              <option key={number} value={number}>
+                Opción {number}
+              </option>
+            ))}
           </select>
         )}
       </div>
 
       <textarea
         value={text}
-        onChange={(event) =>
-          setText(event.target.value)
-        }
+        onChange={(event) => setText(event.target.value)}
         rows={compact ? 2 : 3}
         maxLength={700}
+        aria-label={isMeal ? `Indicación para ${mealLabel}` : "Indicación general"}
         placeholder={
           isMeal
             ? "Ej.: Hazte una tortilla con los huevos y las claras..."
@@ -333,23 +282,15 @@ export default function DietInstructionEditor({
       />
 
       <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="text-[9px] font-medium text-slate-300">
-          {text.length}/700
-        </span>
+        <span className="text-[9px] font-medium text-slate-300">{text.length}/700</span>
 
         <button
           type="button"
           onClick={handleSave}
-          disabled={
-            saving || !text.trim()
-          }
+          disabled={saving || !text.trim()}
           className="rounded-xl bg-navy px-4 py-2 text-[11px] font-extrabold text-white transition hover:bg-navy-light disabled:opacity-40"
         >
-          {saving
-            ? "Guardando…"
-            : editingId
-              ? "Guardar cambios"
-              : "Añadir indicación"}
+          {saving ? "Guardando…" : editingId ? "Guardar cambios" : "Añadir indicación"}
         </button>
       </div>
     </div>

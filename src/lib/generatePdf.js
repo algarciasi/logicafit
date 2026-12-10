@@ -17,6 +17,41 @@ export function scaleFood(food, grams) {
   }
 }
 
+// La calculadora pública guarda los valores como factores y slugs
+// ('1.55', 'definicion', 'masculino'); aquí se traducen a texto.
+const ACTIVITY_FACTOR_LABELS = {
+  '1.2': 'Sedentario (Oficina)',
+  '1.375': 'Ligero (1-2 sesiones)',
+  '1.55': 'Moderado (3-5 sesiones)',
+  '1.725': 'Activo (6-7 sesiones)',
+  '1.9': 'Muy intenso',
+}
+
+const CALC_GOAL_LABELS = {
+  definicion: 'Definición',
+  mantenimiento: 'Mantenimiento',
+  volumen: 'Volumen',
+}
+
+const EXPERIENCE_LABELS = {
+  '1.6': 'Principiante (0-1 años)',
+  '1.8': 'Intermedio (1-3 años)',
+  '2.0': 'Avanzado (+3 años)',
+}
+
+const isMale = (sex) => sex === 'hombre' || sex === 'masculino'
+
+// Acepta los dos formatos de objetivo diario: { calories, protein, carbs, fat }
+// o el de la calculadora pública { kcal, p, c, f }
+function normalizeTarget(target) {
+  return {
+    calories: target.calories ?? target.kcal ?? 0,
+    protein: target.protein ?? target.p ?? 0,
+    carbs: target.carbs ?? target.c ?? 0,
+    fat: target.fat ?? target.f ?? 0,
+  }
+}
+
 async function loadImageAsDataUrl(url) {
   const response = await fetch(url)
   const blob = await response.blob()
@@ -29,7 +64,8 @@ async function loadImageAsDataUrl(url) {
 }
 
 // AÑADIDO: Parámetro preview (por defecto false para no romper lo de los clientes)
-export async function generateMacroPdf({ formData, target, mealItems, preview = false }) {
+export async function generateMacroPdf({ formData, target: rawTarget, mealItems, preview = false }) {
+  const target = normalizeTarget(rawTarget)
   const { default: jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -77,15 +113,19 @@ export async function generateMacroPdf({ formData, target, mealItems, preview = 
   doc.text('Tus datos', margin, y)
   y += 16
 
-  const sexLabel = formData.sex === 'hombre' ? 'Hombre' : 'Mujer'
+  const sexLabel = isMale(formData.sex) ? 'Hombre' : 'Mujer'
+  const activity = String(formData.activity)
   const personalRows = [
     ['Sexo', sexLabel],
     ['Edad', `${formData.age} años`],
     ['Peso', `${formData.weight} kg`],
     ['Altura', `${formData.height} cm`],
-    ['Nivel de actividad', ACTIVITY_LABELS[formData.activity] || formData.activity],
-    ['Objetivo', GOAL_LABELS[formData.goal] || formData.goal],
+    ['Nivel de actividad', ACTIVITY_LABELS[activity] || ACTIVITY_FACTOR_LABELS[activity] || activity],
+    ['Objetivo', GOAL_LABELS[formData.goal] || CALC_GOAL_LABELS[formData.goal] || formData.goal],
   ]
+  if (formData.experience) {
+    personalRows.push(['Experiencia', EXPERIENCE_LABELS[String(formData.experience)] || formData.experience])
+  }
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9.5)

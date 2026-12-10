@@ -42,6 +42,22 @@
   /* Tipografía */
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /*
+    Animación "animate-fade-in": se usaba en muchos componentes (cuadernos,
+    formularios, modales…) pero nunca se había definido, así que no hacía
+    nada. Al declararla aquí Tailwind genera la clase.
+  */
+  --animate-fade-in: fade-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 
@@ -143,6 +159,49 @@
 
 
   /* ---------------------------------------------------------
+     REGALO (enlace "Regalo" del menú y página del plan gratis)
+  --------------------------------------------------------- */
+
+  /* Brillo que cruza el botón cada pocos segundos */
+  .nav-gift::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+    transform: translateX(-120%);
+    animation: gift-shine 3.6s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* El icono "tiembla" como un regalo que se quiere abrir */
+  .nav-gift-icon {
+    animation: gift-wiggle 3.6s ease-in-out infinite;
+    transform-origin: 50% 80%;
+  }
+
+  /* Flotación suave (tarjetas del PDF en la página de regalo) */
+  .animate-float-slow {
+    animation: float-slow 6s ease-in-out infinite;
+  }
+
+  .animate-float-slower {
+    animation: float-slow 7.5s ease-in-out infinite reverse;
+  }
+
+  /* ---------------------------------------------------------
+     SIN BARRA DE SCROLL (carruseles y filtros horizontales)
+  --------------------------------------------------------- */
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+
+  /* ---------------------------------------------------------
      DELAYS
   --------------------------------------------------------- */
 
@@ -186,6 +245,43 @@
 }
 
 
+@keyframes gift-shine {
+  0%, 55% {
+    transform: translateX(-120%);
+  }
+  80%, 100% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes gift-wiggle {
+  0%, 70%, 100% {
+    transform: rotate(0);
+  }
+  74% {
+    transform: rotate(-14deg);
+  }
+  78% {
+    transform: rotate(12deg);
+  }
+  82% {
+    transform: rotate(-8deg);
+  }
+  86% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -12px;
+  }
+}
+
+
 @keyframes marquee {
 
   0% {
@@ -210,6 +306,8 @@
 
   body {
     @apply bg-surface text-navy font-body antialiased;
+    /* Quita el recuadro azul al tocar en Android (web y app) */
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
@@ -222,5 +320,33 @@
   :focus-visible {
     outline: 2px solid var(--color-brand-gold);
     outline-offset: 3px;
+  }
+}
+
+
+/* =========================================================
+   MOVIMIENTO REDUCIDO
+   Quien tiene activado "reducir movimiento" en su móvil u ordenador
+   ve el contenido directamente. Importante: animate-fade-in-up parte
+   de opacity: 0, así que hay que dejarlo visible, no solo sin animar.
+========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-fade-in-up,
+  .animate-fade-in {
+    animation: none;
+    opacity: 1;
+  }
+
+  .animate-marquee,
+  .nav-gift::after,
+  .nav-gift-icon,
+  .animate-float-slow,
+  .animate-float-slower {
+    animation: none;
   }
 }

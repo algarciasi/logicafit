@@ -16,7 +16,10 @@ export default defineConfig({
     minify: 'terser',
     terserOptions: {
       compress: {
-        drop_console: true,
+        // Antes drop_console borraba TODO, también console.error: si algo
+        // fallaba en producción no quedaba ni rastro en la consola.
+        // Ahora se quitan solo los mensajes de depuración.
+        pure_funcs: ['console.log', 'console.info', 'console.debug'],
         drop_debugger: true,
       },
       mangle: {

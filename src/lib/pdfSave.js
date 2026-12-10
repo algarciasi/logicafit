@@ -5,11 +5,28 @@
 const isNativeApp = () =>
   typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()
 
+// Nombre seguro para el sistema de archivos de Android:
+// sin tildes, sin espacios raros y siempre terminado en .pdf
+function safeFilename(filename) {
+  const base = String(filename || 'documento.pdf')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+  return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`
+}
+
+// Cerrar el menú de compartir no es un error: el usuario simplemente cancela
+const isShareCancel = (error) =>
+  /cancel/i.test(String(error?.message || error || ''))
+
 export async function savePdf(doc, filename) {
   if (!isNativeApp()) {
     doc.save(filename)
     return { error: null }
   }
+
+  const path = safeFilename(filename)
 
   try {
     const { Filesystem, Directory } = await import('@capacitor/filesystem')
@@ -19,13 +36,13 @@ export async function savePdf(doc, filename) {
     const base64 = doc.output('datauristring').split(',')[1]
 
     await Filesystem.writeFile({
-      path: filename,
+      path,
       data: base64,
       directory: Directory.Cache,
     })
 
     const { uri } = await Filesystem.getUri({
-      path: filename,
+      path,
       directory: Directory.Cache,
     })
 
@@ -37,6 +54,7 @@ export async function savePdf(doc, filename) {
 
     return { error: null }
   } catch (error) {
+    if (isShareCancel(error)) return { error: null }
     return { error }
   }
 }

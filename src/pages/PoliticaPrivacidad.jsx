@@ -9,7 +9,7 @@
 // Nota: usa `navy` de tu theme de Tailwind. Si el token no existe en algún
 // contexto, sustituye por `slate-900`.
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ULTIMA_ACTUALIZACION = "7 de septiembre de 2026";
 
@@ -30,6 +30,108 @@ const SECCIONES = [
   ["contacto", "Contacto"],
 ];
 
+const IDS = SECCIONES.map(([id]) => id);
+
+/* Detecta qué sección se está leyendo (scrollspy) */
+function useActiveSection(ids) {
+  const [active, setActive] = useState(ids[0]);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActive(visible[0].target.id);
+      },
+      { rootMargin: "-20% 0px -70% 0px" }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [ids]);
+
+  return active;
+}
+
+/* Barra de progreso de lectura fija arriba */
+function ReadingProgress() {
+  const barRef = useRef(null);
+
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+      if (barRef.current) barRef.current.style.transform = `scaleX(${progress})`;
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[70] h-[3px]"
+    >
+      <div
+        ref={barRef}
+        className="h-full origin-left bg-orange"
+        style={{ transform: "scaleX(0)" }}
+      />
+    </div>
+  );
+}
+
+/* Índice lateral (desktop) que resalta la sección activa */
+function IndiceLateral({ activeId }) {
+  return (
+    <nav aria-label="Índice de contenidos (lateral)">
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-navy/40">
+        Contenido
+      </p>
+      <ol className="mt-4 border-l border-navy/10">
+        {SECCIONES.map(([id, titulo], i) => {
+          const isActive = id === activeId;
+          return (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                aria-current={isActive ? "location" : undefined}
+                className={`-ml-px block border-l-2 py-1.5 pl-4 text-sm leading-snug transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy ${
+                  isActive
+                    ? "border-orange font-semibold text-navy"
+                    : "border-transparent text-navy/50 hover:text-navy"
+                }`}
+              >
+                <span className="tabular-nums text-navy/30">{i + 1}.</span>{" "}
+                {titulo}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
 function Seccion({ id, titulo, children }) {
   return (
     <section id={id} className="scroll-mt-28 border-t border-navy/10 pt-10">
@@ -42,13 +144,24 @@ function Seccion({ id, titulo, children }) {
 }
 
 export default function PoliticaPrivacidad() {
+  const activeId = useActiveSection(IDS);
+
   useEffect(() => {
     document.title = "Política de Privacidad | Lógica Fit";
   }, []);
 
   return (
     <main className="bg-white pt-24 pb-24">
-      <div className="mx-auto max-w-3xl px-6">
+      <ReadingProgress />
+
+      <div className="mx-auto max-w-6xl px-6 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-16">
+        <aside className="hidden lg:block">
+          <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-6">
+            <IndiceLateral activeId={activeId} />
+          </div>
+        </aside>
+
+        <div className="min-w-0 max-w-3xl">
         <header className="pb-10">
           <h1 className="text-4xl font-semibold tracking-tight text-navy sm:text-5xl">
             Política de Privacidad
@@ -69,7 +182,7 @@ export default function PoliticaPrivacidad() {
 
         <nav
           aria-label="Índice de contenidos"
-          className="rounded-lg bg-navy/[0.04] px-6 py-5"
+          className="rounded-lg bg-navy/[0.04] px-6 py-5 lg:hidden"
         >
           <ol className="space-y-1.5 text-navy/70">
             {SECCIONES.map(([id, titulo], i) => (
@@ -584,6 +697,7 @@ export default function PoliticaPrivacidad() {
               </a>
             </p>
           </Seccion>
+        </div>
         </div>
       </div>
     </main>

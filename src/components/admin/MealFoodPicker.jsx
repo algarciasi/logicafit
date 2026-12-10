@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
 import { listAllFoods } from "../../lib/foods";
 import { DIAS_SEMANA, diaLabel } from "../../lib/routines";
+import { notify } from "../ui/Toast";
 
 // Cache simple en memoria
 let cachedFoods = null;
 
-export default function MealFoodPicker({ mealId, onAdd }) {
+/*
+  onAdd(mealId, food, cantidad, dia, opcion, unidad, notas) debe devolver
+  { error } para saber qué alimentos no se guardaron.
+  onSaved() se llama una sola vez al terminar (para recargar la ficha).
+*/
+export default function MealFoodPicker({ mealId, onAdd, onSaved }) {
   // Si hay caché, empezamos con ella para no mostrar la pantalla de carga
   const [foods, setFoods] = useState(cachedFoods || []);
   const [loading, setLoading] = useState(!cachedFoods);
@@ -107,10 +113,14 @@ export default function MealFoodPicker({ mealId, onAdd }) {
 
     setSaving(true);
 
+    // Antes, si un alimento fallaba se vaciaba la lista igualmente y se
+    // perdía. Ahora los que fallan se quedan para reintentarlo.
+    const failed = [];
+
     try {
       for (const item of stagedItems) {
         // eslint-disable-next-line no-await-in-loop
-        await onAdd(
+        const result = await onAdd(
           mealId,
           item.food,
           item.cantidad,
@@ -119,19 +129,37 @@ export default function MealFoodPicker({ mealId, onAdd }) {
           item.unidad,
           item.notas,
         );
-      }
 
-      setStagedItems([]);
+        if (result?.error) failed.push(item);
+      }
     } finally {
+      const saved = stagedItems.length - failed.length;
+      setStagedItems(failed);
       setSaving(false);
+
+      if (saved > 0) await onSaved?.();
+
+      if (failed.length > 0) {
+        notify(
+          `${failed.length} ${failed.length === 1 ? "alimento no se pudo" : "alimentos no se pudieron"} guardar. Siguen en la lista para reintentarlo.`,
+          "error",
+        );
+      } else {
+        notify(`${saved} ${saved === 1 ? "alimento añadido" : "alimentos añadidos"} al plan`);
+      }
     }
   };
 
   if (loading) {
     return (
-      <p className="mt-4 text-xs font-medium text-slate-400">
-        Cargando base de datos de alimentos…
-      </p>
+      <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 p-4" role="status">
+        <span className="sr-only">Cargando base de datos de alimentos…</span>
+        <div className="flex gap-3">
+          <div className="h-10 w-40 animate-pulse rounded-xl bg-slate-200/70" />
+          <div className="h-10 flex-1 animate-pulse rounded-xl bg-slate-200/70" />
+        </div>
+        <div className="mt-3 h-10 w-2/3 animate-pulse rounded-xl bg-slate-200/50" />
+      </div>
     );
   }
 
@@ -294,6 +322,13 @@ export default function MealFoodPicker({ mealId, onAdd }) {
             placeholder="Buscar o escribir alimento..."
             className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-navy outline-none focus:border-orange focus:ring-1 focus:ring-orange"
           />
+
+          {/* Aviso si lo escrito no coincide con ningún alimento de la lista */}
+          {searchText && !selectedId && (
+            <p className="mt-1.5 text-[10px] font-bold text-amber-600">
+              Elige un alimento de la lista para poder añadirlo.
+            </p>
+          )}
 
           <datalist id={`foods-list-${mealId}`}>
             {filteredFoods.map((food) => (

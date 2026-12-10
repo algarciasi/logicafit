@@ -1,13 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MEASUREMENT_FIELDS, PHOTO_SLOTS, addProgressEntry } from '../../lib/notes'
 import { uploadProgressPhoto } from '../../lib/storage'
+import { notify } from '../ui/Toast'
 
 // 1. DICCIONARIO DE LÍMITES ESTRICTOS
+// (la columna del brazo se llama "biceps"; con la clave "brazo" no se
+// aplicaba ningún límite)
 const LIMITS = {
   peso: 200,
   pecho: 150,
   hombros: 90,
-  brazo: 70,
+  biceps: 70,
   cintura: 200,
   cadera: 200,
   cuadriceps: 100,
@@ -20,6 +23,17 @@ export default function ProgressForm({ clientId, onSaved }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [open, setOpen] = useState(false)
+  const [previews, setPreviews] = useState({})
+
+  // Miniaturas locales de las fotos elegidas (se liberan al cambiar/cerrar)
+  useEffect(() => {
+    const urls = {}
+    Object.entries(photos).forEach(([key, file]) => {
+      if (file) urls[key] = URL.createObjectURL(file)
+    })
+    setPreviews(urls)
+    return () => Object.values(urls).forEach((u) => URL.revokeObjectURL(u))
+  }, [photos])
 
   // 2. FUNCIÓN INTERCEPTORA: Valida decimales y límites máximos
   const setField = (key) => (e) => {
@@ -86,6 +100,7 @@ export default function ProgressForm({ clientId, onSaved }) {
     setValues({})
     setPhotos({})
     setOpen(false)
+    notify('Registro guardado. Buen trabajo.')
     onSaved()
   }
 
@@ -94,9 +109,14 @@ export default function ProgressForm({ clientId, onSaved }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full rounded-2xl border-2 border-dashed border-orange/30 px-4 py-4 text-sm font-bold text-orange transition-all hover:bg-orange/5 hover:border-orange active:scale-[0.98]"
+        className="group flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-orange/30 px-4 py-4 text-sm font-bold text-orange transition-all hover:border-orange hover:bg-orange/5 active:scale-[0.98]"
       >
-        + Registrar medidas de esta semana
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-orange/10 transition-transform duration-300 group-hover:rotate-90">
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M12 5v14M5 12h14" />
+          </svg>
+        </span>
+        Registrar medidas de esta semana
       </button>
     )
   }
@@ -138,14 +158,29 @@ export default function ProgressForm({ clientId, onSaved }) {
           {PHOTO_SLOTS.map(({ key, label }) => (
             <div key={key}>
               <p className="mb-1 text-[10px] font-bold text-slate-500">{label}</p>
-              <div className="relative flex h-20 cursor-pointer items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 transition-colors hover:bg-slate-100 focus-within:border-orange focus-within:ring-1 focus-within:ring-orange overflow-hidden">
-                <span className="truncate px-2 text-[10px] font-medium text-slate-400">
-                  {photos[key] ? photos[key].name : 'Seleccionar archivo'}
-                </span>
+              <div className={`relative flex aspect-[4/5] cursor-pointer items-center justify-center overflow-hidden rounded-xl border bg-slate-50 transition-colors hover:bg-slate-100 focus-within:border-orange focus-within:ring-1 focus-within:ring-orange ${
+                previews[key] ? 'border-orange/40' : 'border-dashed border-slate-300'
+              }`}>
+                {previews[key] ? (
+                  <>
+                    <img src={previews[key]} alt={`Vista previa: ${label}`} className="absolute inset-0 h-full w-full object-cover animate-fade-in" />
+                    <span className="absolute bottom-1.5 right-1.5 rounded-full bg-navy/80 px-2 py-0.5 text-[9px] font-bold text-white">
+                      Cambiar
+                    </span>
+                  </>
+                ) : (
+                  <span className="flex flex-col items-center gap-1 px-2 text-[10px] font-medium text-slate-400">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9a2 2 0 012-2h1.5l1.5-2h8l1.5 2H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M12 16a3 3 0 100-6 3 3 0 000 6z" />
+                    </svg>
+                    Añadir foto
+                  </span>
+                )}
                 <input 
                   type="file" 
                   accept="image/*" 
                   onChange={setPhoto(key)} 
+                  aria-label={`Foto: ${label}`}
                   className="absolute inset-0 h-full w-full cursor-pointer opacity-0" 
                 />
               </div>

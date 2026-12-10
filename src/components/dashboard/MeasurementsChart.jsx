@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useId } from 'react'
 import {
   AreaChart,
   Area,
@@ -31,18 +31,57 @@ const CustomTooltip = ({ active, payload, label, unit }) => {
   return null
 }
 
-export default function MeasurementsChart({ 
-  dataEntries = [], 
-  metrics = [], 
-  title, 
-  subtitle, 
-  icon, 
-  color = "#EA580C", 
-  unit = "kg" 
+/*
+  Color de los badges según la dirección "buena" de la métrica:
+  - better="up"   → subir es verde (fuerza, ganancia muscular)
+  - better="down" → bajar es verde (pérdida de grasa)
+  - sin `better`  → neutro (antes subir siempre salía en rojo, también
+    cuando el cliente levantaba más peso en Rendimiento).
+*/
+const badgeTone = (diff, better) => {
+  const n = Number(diff)
+  if (!n || !better) return 'bg-slate-50 text-slate-500 border-slate-200'
+  const good = better === 'up' ? n > 0 : n < 0
+  return good ? 'bg-green-50 text-green-600 border-green-100' : 'bg-red-50 text-red-600 border-red-100'
+}
+
+export default function MeasurementsChart({
+  dataEntries = [],
+  metrics = [],
+  title,
+  subtitle,
+  icon,
+  color = "#EA580C",
+  unit = "kg",
+  better = null,
 }) {
   const [selectedMetric, setSelectedMetric] = useState(metrics[0]?.id || '')
   // Nuevo estado para controlar el menú desplegable custom
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
+  // id de degradado seguro: los ejercicios tienen espacios y tildes
+  // ('Press banca') y url(#…) se rompía con ellos
+  const gradientId = `mc-grad-${useId().replace(/:/g, '')}`
+
+  // Si cambia la lista (p. ej. aparece un ejercicio nuevo) y la métrica
+  // elegida ya no existe, volvemos a la primera
+  const metricIds = metrics.map((m) => m.id).join('|')
+  useEffect(() => {
+    if (!metrics.some((m) => m.id === selectedMetric)) {
+      setSelectedMetric(metrics[0]?.id || '')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metricIds])
+
+  // Cerrar el desplegable con Escape
+  useEffect(() => {
+    if (!isDropdownOpen) return undefined
+    const onKey = (e) => e.key === 'Escape' && setIsDropdownOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isDropdownOpen])
+
+  // `better` puede ser fijo ('up'/'down') o depender de la métrica
+  const betterFor = typeof better === 'function' ? better(selectedMetric) : better
 
   const chartData = useMemo(() => {
     if (!dataEntries || dataEntries.length === 0 || !selectedMetric || selectedMetric === 'sin_datos') return []
@@ -64,10 +103,12 @@ export default function MeasurementsChart({
       <button
         type="button"
         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+        aria-haspopup="listbox"
+        aria-expanded={isDropdownOpen}
         className="flex items-center gap-2 appearance-none rounded-full bg-slate-50 border border-slate-200 pl-4 pr-3 py-1.5 text-[11px] font-extrabold text-navy outline-none cursor-pointer transition-colors hover:bg-slate-100"
       >
         <span className="truncate max-w-[100px] sm:max-w-[140px]">{selectedMetricLabel}</span>
-        <svg className={`h-3 w-3 text-navy transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg className={`h-3 w-3 text-navy transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" />
         </svg>
       </button>
@@ -150,7 +191,7 @@ export default function MeasurementsChart({
             Valor actual
           </p>
           <div className="flex items-baseline gap-1.5">
-            <span className="font-display text-4xl font-extrabold text-navy tracking-tight">
+            <span className="font-display text-4xl font-extrabold tabular-nums text-navy tracking-tight">
               {currentVal}
             </span>
             <span className="text-lg font-bold" style={{ color }}>{unit}</span>
@@ -165,22 +206,14 @@ export default function MeasurementsChart({
             <div className="flex gap-2">
               <div className="flex flex-col items-end">
                 <span className="mb-0.5 text-[8px] font-extrabold uppercase tracking-widest text-slate-400">Última</span>
-                <div className={`rounded-lg px-2 py-1 text-[10px] font-extrabold tracking-wider border ${
-                  diffLast > 0 ? 'bg-red-50 text-red-600 border-red-100' : 
-                  diffLast < 0 ? 'bg-green-50 text-green-600 border-green-100' : 
-                  'bg-slate-50 text-slate-500 border-slate-200'
-                }`}>
+                <div className={`rounded-lg border px-2 py-1 text-[10px] font-extrabold tabular-nums tracking-wider ${badgeTone(diffLast, betterFor)}`}>
                   {diffLast > 0 ? '+' : ''}{diffLast} {unit}
                 </div>
               </div>
 
               <div className="flex flex-col items-end">
                 <span className="mb-0.5 text-[8px] font-extrabold uppercase tracking-widest text-slate-400">Total</span>
-                <div className={`rounded-lg px-2 py-1 text-[10px] font-extrabold tracking-wider border ${
-                  diffTotal > 0 ? 'bg-red-50 text-red-600 border-red-100' : 
-                  diffTotal < 0 ? 'bg-green-50 text-green-600 border-green-100' : 
-                  'bg-slate-50 text-slate-500 border-slate-200'
-                }`}>
+                <div className={`rounded-lg border px-2 py-1 text-[10px] font-extrabold tabular-nums tracking-wider ${badgeTone(diffTotal, betterFor)}`}>
                   {diffTotal > 0 ? '+' : ''}{diffTotal} {unit}
                 </div>
               </div>
@@ -198,7 +231,7 @@ export default function MeasurementsChart({
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
               <defs>
-                <linearGradient id={`colorGradient-${selectedMetric}`} x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={color} stopOpacity={0.4} />
                   <stop offset="95%" stopColor={color} stopOpacity={0} />
                 </linearGradient>
@@ -207,7 +240,7 @@ export default function MeasurementsChart({
               <XAxis dataKey="date" tickFormatter={formatShortDate} axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 700 }} dy={15} minTickGap={20} />
               <YAxis domain={[minVal, maxVal]} axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 700 }} dx={-10} />
               <Tooltip content={<CustomTooltip unit={unit} />} cursor={{ stroke: '#cbd5e1', strokeWidth: 1.5, strokeDasharray: '4 4' }} />
-              <Area type="monotone" dataKey="value" stroke={color} strokeWidth={4} fillOpacity={1} fill={`url(#colorGradient-${selectedMetric})`} activeDot={{ r: 7, fill: '#0f172a', stroke: '#ffffff', strokeWidth: 3 }} />
+              <Area key={selectedMetric} type="monotone" dataKey="value" animationDuration={1100} animationEasing="ease-out" stroke={color} strokeWidth={4} fillOpacity={1} fill={`url(#${gradientId})`} activeDot={{ r: 7, fill: '#0f172a', stroke: '#ffffff', strokeWidth: 3 }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

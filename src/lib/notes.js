@@ -43,13 +43,28 @@ export async function listWeightHistory(clientId) {
   return { entries: data || [], error }
 }
 
+// Acepta "80,5" además de "80.5" (teclados en español). Vacío → null.
+function toNumber(value) {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(String(value).replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
+
+const NUMERIC_KEYS = [...MEASUREMENT_FIELDS.map((f) => f.key), 'triceps', 'imc']
+
 export async function addProgressEntry(clientId, measurements) {
+  // Normaliza solo las medidas numéricas; fotos y demás campos pasan tal cual
+  const clean = { ...measurements }
+  NUMERIC_KEYS.forEach((key) => {
+    if (key in clean) clean[key] = toNumber(clean[key])
+  })
+
   const { data, error } = await supabase
     .from('notes')
     .insert({
       client_id: clientId,
       content: 'Registro de progreso semanal',
-      ...measurements,
+      ...clean,
     })
     .select(SELECT_COLUMNS)
     .single()
