@@ -8,6 +8,7 @@ import { listRoutineHistory, listDietHistory } from "../../lib/history";
 import WeightChart from "../../components/dashboard/WeightChart";
 import ExerciseLogPanel from "../../components/admin/ExerciseLogPanel";
 import CheckinReviewPanel from "../../components/admin/CheckinReviewPanel";
+import ConnectionsPanel from "../../components/admin/ConnectionsPanel";
 import MealFoodPicker from "../../components/admin/MealFoodPicker";
 import DietInstructionEditor from "../../components/admin/DietInstructionEditor";
 import DietEntryEditModal from "../../components/admin/DietEntryEditModal";
@@ -355,6 +356,9 @@ export default function AdminClientDetail() {
               <dd className="mt-1 font-display text-xl font-extrabold text-navy">{routineEntries.length}</dd>
             </div>
           </dl>
+
+          {/* Últimas conexiones */}
+          <ConnectionsPanel client={client} />
         </Reveal>
 
         <SectionNav />

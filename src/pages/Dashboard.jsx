@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useAuth } from "../context/AuthContext"
 import { useClientProfile } from "../hooks/useClientProfile"
 import InicioTab from "../components/dashboard/tabs/InicioTab"
@@ -10,6 +10,7 @@ import BottomTabBar from "../components/BottomTabBar"
 import Toast, { useToast } from "../components/ui/Toast"
 import RestTimerDock from "../components/dashboard/RestTimerDock"
 import SubscriptionEnded, { getAccessState } from "../components/dashboard/SubscriptionEnded"
+import { registerConnection } from "../lib/conexiones"
 
 /* Esqueleto de carga: se ve la forma de la pantalla mientras llegan los datos */
 function DashboardSkeleton() {
@@ -42,6 +43,11 @@ export default function Dashboard() {
     window.scrollTo({ top: 0 })
   }
 
+  // Apunta la conexión (para la ficha del cliente en el admin)
+  useEffect(() => {
+    if (client?.id) registerConnection()
+  }, [client?.id])
+
   // Sin suscripción activa: solo se ve el aviso con el botón de WhatsApp
   const access = getAccessState(client)
 
@@ -66,7 +72,13 @@ export default function Dashboard() {
         {clientLoading ? (
           <DashboardSkeleton />
         ) : access.blocked ? (
-          <SubscriptionEnded client={client} reason={access.reason} />
+          // Sin plan vigente: se ve su Inicio borroso detrás de la ventana
+          <>
+            <div aria-hidden="true" className="pointer-events-none select-none blur-[3px]">
+              <InicioTab client={client} />
+            </div>
+            <SubscriptionEnded client={client} reason={access.reason} />
+          </>
         ) : (
           // key={active}: la animación de entrada se repite en cada cambio de pestaña
           <div key={active} className="animate-fade-in-up">

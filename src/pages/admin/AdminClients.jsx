@@ -8,6 +8,7 @@ import Toast, { useToast } from '../../components/ui/Toast'
 import ClientAvatar from '../../components/admin/ClientAvatar'
 import PendingCheckins from '../../components/admin/PendingCheckins'
 import DownloadsStats from '../../components/admin/DownloadsStats'
+import { timeAgo } from '../../lib/conexiones'
 
 const STATUS_OPTIONS = [
   { value: 'activo', label: 'Activo' },
@@ -64,6 +65,9 @@ function ClientCard({ c, onStatusChange }) {
           </span>
           <span className="block truncate text-xs text-text-secondary">
             {c.email} {c.objetivo_entrenamiento ? `· ${formatObjetivo(c.objetivo_entrenamiento)}` : ''}
+          </span>
+          <span className="mt-0.5 block truncate text-[11px] font-semibold text-slate-400">
+            Última conexión: {c.ultima_conexion ? timeAgo(c.ultima_conexion).toLowerCase() : 'sin datos todavía'}
           </span>
           {autoNote(c) && (
             <span className={`mt-0.5 block truncate text-[11px] font-bold ${autoNote(c).tone}`}>{autoNote(c).text}</span>
