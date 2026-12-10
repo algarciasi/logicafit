@@ -29,5 +29,15 @@ export default defineConfig({
         comments: false,
       },
     },
+    // Los archivos se publican solo con un código (assets/Bx7kQ2.js) en
+    // vez de "Dashboard-xxx.js", "checkins-xxx.js"… para no dar pistas de
+    // cómo está organizada la app en la pestaña Fuentes del navegador.
+    rolldownOptions: {
+      output: {
+        entryFileNames: 'assets/[hash].js',
+        chunkFileNames: 'assets/[hash].js',
+        assetFileNames: 'assets/[hash][extname]',
+      },
+    },
   },
 })
